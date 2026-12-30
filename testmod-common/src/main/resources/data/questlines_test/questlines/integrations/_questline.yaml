@@ -1,0 +1,10 @@
+# Integrations: the questlines:unlock_quest Arc reward, the "Quest rewards" recipe category and admin locks.
+title: Integrations
+description: Arc rewards that unlock quests, quest rewards in recipe viewers and admin tools.
+icon: minecraft:comparator
+order: 4
+category: showcase
+defaults:
+  shape: square
+  visibility: always
+  claim: auto

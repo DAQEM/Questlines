@@ -1,0 +1,15 @@
+{
+  "title": "Daily Chore",
+  "description": "A repeating quest. It starts over 3 seconds after you claim it, at most twice in total.\nReal books use `\"repeat\": \"daily\"`, `\"weekly\"` or a cooldown like `\"2h\"`.",
+  "icon": "minecraft:clock",
+  "position": [14, 3],
+  "claim": "auto",
+  "repeat": "3s",
+  "max_completions": 2,
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ],
+  "rewards": [
+    { "type": "xp", "amount": 5 }
+  ]
+}

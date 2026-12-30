@@ -1,0 +1,43 @@
+{
+  "title": "Arc Bridge",
+  "subtitle": "Questlines Arc action, conditions & reward",
+  "position": [10, 7],
+  "icon": "minecraft:amethyst_shard",
+  "claim": "manual",
+  "objectives": [
+    {
+      "type": "arc",
+      "id": "any_quest",
+      "action": "questlines:on_quest_complete",
+      "count": 1,
+      "title": "Complete any quest"
+    },
+    {
+      "type": "condition",
+      "id": "arc_conds",
+      "title": "Welcome done & Gather Wood active",
+      "conditions": [
+        {
+          "type": "questlines:quest_completed",
+          "quest": "questlines_test:getting_started/welcome"
+        },
+        {
+          "type": "questlines:quest_active",
+          "quest": "questlines_test:getting_started/gather_wood"
+        },
+        {
+          "type": "questlines:questline_progress",
+          "questline": "questlines_test:getting_started",
+          "min": 1
+        }
+      ]
+    }
+  ],
+  "rewards": [
+    {
+      "type": "questlines:complete_objective",
+      "quest": "questlines_test:getting_started/gather_wood",
+      "objective": "logs"
+    }
+  ]
+}

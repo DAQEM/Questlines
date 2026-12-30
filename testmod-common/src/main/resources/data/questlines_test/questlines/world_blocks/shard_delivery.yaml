@@ -1,0 +1,14 @@
+title: Shard Delivery
+description: |-
+  Hand in amethyst shards at a Submission Station: a hopper or a pipe above it feeds them in.
+  Shards the quest does not need stay in the hopper.
+icon: minecraft:amethyst_shard
+position: [0, 0]
+objectives:
+  - id: shards
+    type: submit_item
+    item: minecraft:amethyst_shard
+    count: 16
+rewards:
+  - type: xp
+    amount: 10

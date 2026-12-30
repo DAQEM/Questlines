@@ -1,0 +1,10 @@
+title: Playtest Gather
+description: Hand in cobblestone, or drag the playtest slider.
+icon: minecraft:cobblestone
+position: [2, 0]
+requires: pt_start
+objectives:
+  - id: stone
+    type: submit_item
+    item: minecraft:cobblestone
+    count: 8

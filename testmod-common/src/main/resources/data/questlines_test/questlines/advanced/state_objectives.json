@@ -1,0 +1,75 @@
+{
+  "title": "State & Hand-In Objectives",
+  "subtitle": "XP, stats, locations, conditions & API",
+  "description": [
+    "Demonstrates XP hand-in, advancement, stat, dimension, biome, area, Arc condition, quest and API-driven custom objectives.",
+    "The final Custom API objective is completed programmatically by mods or scripts (try /questlines progress @s set questlines_test:advanced/state_objectives custom_step 1)."
+  ],
+  "position": [10, 0],
+  "icon": "minecraft:comparator",
+  "claim": "auto",
+  "objectives": [
+    {
+      "type": "submit_xp",
+      "id": "xp_levels",
+      "levels": 2
+    },
+    {
+      "type": "have_advancement",
+      "id": "adv",
+      "advancement": "minecraft:story/mine_stone"
+    },
+    {
+      "type": "stat",
+      "id": "play_time",
+      "stat": "minecraft:play_time",
+      "count": 1
+    },
+    {
+      "type": "in_dimension",
+      "id": "overworld",
+      "dimension": "minecraft:overworld"
+    },
+    {
+      "type": "in_biome",
+      "id": "plains",
+      "biome": "minecraft:plains"
+    },
+    {
+      "type": "in_area",
+      "id": "platform",
+      "dimension": "minecraft:overworld",
+      "min": [4, 8, 4],
+      "max": [7, 13, 7]
+    },
+    {
+      "type": "condition",
+      "id": "high_y",
+      "title": "Stand above Y=8",
+      "conditions": [
+        {
+          "type": "arc:y_level",
+          "min_y": 8
+        }
+      ]
+    },
+    {
+      "type": "quest",
+      "id": "welcome_done",
+      "quest": "getting_started/welcome"
+    },
+    {
+      "type": "custom",
+      "id": "custom_step",
+      "count": 1,
+      "title": "Custom API objective"
+    }
+  ],
+  "rewards": [
+    {
+      "type": "item",
+      "item": "minecraft:compass",
+      "count": 1
+    }
+  ]
+}

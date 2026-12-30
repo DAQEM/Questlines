@@ -1,0 +1,7 @@
+{
+	id: "4CF0000000000002"
+	loot_size: 2
+	loot_table_id: "minecraft:chests/simple_dungeon"
+	order_index: 1
+	rewards: [ ]
+}

@@ -1,0 +1,537 @@
+name: questlines_themes_a11y
+description: >
+  Quest book themes and accessibility on a real client: the built-in themes (Parchment by default, Dark, Classic and
+  High Contrast) with a visual snapshot of the book in each, the pack's per-questline theme and canvas background, the
+  theme picker, keyboard navigation of the quest map (arrow keys, Enter, Tab and Shift+Tab with narration), a rebound
+  key and the text scale setting. The test mod writes what the open book shows to questlines_test/book_state.json
+  (";key=value;" pairs, read with fs.read) and applies client settings written to questlines_test/client_request.txt.
+  The window is 960x540 (GUI scale 2, a 480x270 GUI): book 6..474 x 6..264, sidebar 13..130, canvas 133..467 x 31..257.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+  - client.alice.input.look: { yaw: 0.0, pitch: 90.0 }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: themes_a11y_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book, including the themes_a11y questline with its theme and background, loads without problems"
+
+  - name: theme_snapshots
+    steps:
+      # Clear the "chat messages can't be verified" toast from joining the server and the chat before the screenshots.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "clear_overlays=theme_snapshots" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";cleared=theme_snapshots;")'
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;")'
+      - assert:
+          expr: 'contains(open.content, ";theme=questlines:parchment;") && contains(open.content, ";themeSetting=;")'
+          message: "Parchment is the default theme when neither the player nor the pack picked one"
+      - assert:
+          expr: 'contains(open.content, ";themes=questlines:parchment,questlines:dark,questlines:vanilla,questlines:high_contrast;")'
+          message: "The four built-in themes are installed and offered, built-in order first"
+      - client.alice.input.mouse_move: { x: 240, y: 2 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:parchment" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: parchment }
+          expr: 'contains(parchment.content, ";theme=questlines:parchment;")'
+      # Let the detail panel finish sliding in before the snapshot.
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_parchment", snapshot: true, max_dssim: 0.03 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:dark" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: dark }
+          expr: 'contains(dark.content, ";theme=questlines:dark;")'
+      # Let the detail panel finish sliding in before the snapshot.
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_dark", snapshot: true, max_dssim: 0.03 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:vanilla" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: vanilla }
+          expr: 'contains(vanilla.content, ";theme=questlines:vanilla;")'
+      # Let the detail panel finish sliding in before the snapshot.
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_vanilla", snapshot: true, max_dssim: 0.03 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:high_contrast" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: high_contrast }
+          expr: 'contains(high_contrast.content, ";theme=questlines:high_contrast;")'
+      # Let the detail panel finish sliding in before the snapshot.
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_high_contrast", snapshot: true, max_dssim: 0.03 }
+      - assert:
+          expr: 'true'
+          message: "Each built-in theme has a golden snapshot"
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+
+  - name: pack_theme_background_and_picker
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:themes_a11y/hub" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;")'
+      - assert:
+          expr: 'contains(open.content, ";theme=questlines:dark;") && contains(open.content, ";background=questlines_test:textures/gui/themes_a11y_tiles.png@tile;")'
+          message: "The questline's own theme (Dark) and tiled canvas background apply while the player keeps the pack default"
+      - client.alice.input.mouse_move: { x: 240, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_pack_theme" }
+      - client.alice.input.key: { key: "key.keyboard.t", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: menu }
+          expr: 'contains(menu.content, ";themeMenu=true;") && contains(menu.content, ";narration=Pack default (Dark);")'
+      - client.alice.input.key: { key: "key.keyboard.down", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: menu_down }
+          expr: 'contains(menu_down.content, ";narration=Parchment;")'
+      - client.alice.input.key: { key: "key.keyboard.enter", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: picked }
+          expr: 'contains(picked.content, ";themeMenu=false;") && contains(picked.content, ";themeSetting=questlines:parchment;") && contains(picked.content, ";theme=questlines:parchment;")'
+      - assert:
+          expr: 'contains(picked.content, ";narration=Theme: Parchment;")'
+          message: "Picking a theme with the keyboard is narrated, and the player's choice beats the questline's theme"
+      - client.alice.screenshot: { name: "themes_a11y_picked", must_differ_from: "themes_a11y_pack_theme" }
+      - client.alice.input.key: { key: "key.keyboard.t", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: menu2 }
+          expr: 'contains(menu2.content, ";themeMenu=true;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: menu_closed }
+          expr: 'contains(menu_closed.content, ";themeMenu=false;") && contains(menu_closed.content, ";open=true;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+
+  - name: keyboard_navigation
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:themes_a11y/hub" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;")'
+      - assert:
+          expr: 'contains(open.content, ";selected=questlines_test:themes_a11y/hub;") && contains(open.content, ";keyFocus=null;")'
+          message: "The book opens on the hub quest without keyboard focus"
+      # Right follows the line from the selected quest.
+      - client.alice.input.key: { key: "key.keyboard.right", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: east }
+          expr: 'contains(east.content, ";keyFocus=questlines_test:themes_a11y/east;")'
+      - assert:
+          expr: 'contains(east.content, ";narration=Follow the Line. Available") || contains(east.content, ";narration=Follow the Line. Locked")'
+          message: "The narrator reads the quest title and state"
+      - client.alice.input.key: { key: "key.keyboard.right", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: far }
+          expr: 'contains(far.content, ";keyFocus=questlines_test:themes_a11y/far_east;")'
+      - client.alice.input.key: { key: "key.keyboard.right", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: edge }
+          expr: 'contains(edge.content, ";narration=No quest in that direction;")'
+      - assert:
+          expr: 'contains(edge.content, ";keyFocus=questlines_test:themes_a11y/far_east;")'
+          message: "At the end of the line the focus stays put"
+      - client.alice.input.key: { key: "key.keyboard.left", action: "tap" }
+      - client.alice.input.key: { key: "key.keyboard.left", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: back_hub }
+          expr: 'contains(back_hub.content, ";keyFocus=questlines_test:themes_a11y/hub;")'
+      - client.alice.input.key: { key: "key.keyboard.down", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: south }
+          expr: 'contains(south.content, ";keyFocus=questlines_test:themes_a11y/south;")'
+      # Nothing is linked to the right of south: the nearest quest that way is the unlinked one.
+      - client.alice.input.key: { key: "key.keyboard.right", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: loose }
+          expr: 'contains(loose.content, ";keyFocus=questlines_test:themes_a11y/loose;")'
+      - client.alice.input.key: { key: "key.keyboard.up", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: up }
+          expr: 'contains(up.content, ";keyFocus=questlines_test:themes_a11y/east;")'
+      - client.alice.input.key: { key: "key.keyboard.down", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: loose2 }
+          expr: 'contains(loose2.content, ";keyFocus=questlines_test:themes_a11y/loose;")'
+      - client.alice.input.mouse_move: { x: 240, y: 2 }
+      - client.alice.screenshot: { name: "themes_a11y_keyboard_focus" }
+      - client.alice.input.key: { key: "key.keyboard.enter", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";selected=questlines_test:themes_a11y/loose;")'
+      - assert:
+          expr: 'contains(opened.content, ";narration=On Its Own. In progress. 0 of 1 objectives done. Objective: ")'
+          message: "Enter opens the focused quest and narrates its objectives"
+      # Tab walks the focus ring of buttons and entries; the first control is the What's next row.
+      - client.alice.input.key: { key: "key.keyboard.tab", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tab1 }
+          expr: 'contains(tab1.content, ";uiFocus=0;") && contains(tab1.content, ";focusLabel=What''s next;")'
+      - client.alice.input.key: { key: "key.keyboard.tab", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tab2 }
+          expr: 'contains(tab2.content, ";uiFocus=1;")'
+      - client.alice.input.key: { key: "key.keyboard.tab", action: "tap", modifiers: 1 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tab_back }
+          expr: 'contains(tab_back.content, ";uiFocus=0;") && contains(tab_back.content, ";narration=What''s next;")'
+      - client.alice.input.key: { key: "key.keyboard.enter", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: home }
+          expr: 'contains(home.content, ";home=true;")'
+      - assert:
+          expr: 'contains(home.content, ";open=true;")'
+          message: "Enter runs the focused control: the What's next row opens the home page"
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+
+  # The party page (merged from the teams branch) draws in the book's theme and has the same keyboard access: Tab reaches
+  # every button, the narrator reads it, and Enter presses it.
+  - name: party_page_keyboard
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - server.run_command: { command: "execute as alice run questlines party", save_as: opened }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: party }
+          expr: 'contains(party.content, ";panel=party;")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.key: { key: "key.keyboard.tab", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tab1 }
+          expr: 'contains(tab1.content, ";panelFocus=Close;") && contains(tab1.content, ";panelNarration=Close;")'
+      - client.alice.input.key: { key: "key.keyboard.tab", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tab2 }
+          expr: 'contains(tab2.content, ";panelFocus=Create party;") && contains(tab2.content, ";panelNarration=Create party;")'
+      - client.alice.input.key: { key: "key.keyboard.enter", action: "tap" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "execute as alice run questlines party list", save_as: members }
+          expr: 'members.success && members.result == 1'
+      # The page refreshes with alice in her own party; the focus stays on the second control, now Leave, whose
+      # narration lists the members with their online state.
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: in_party }
+          expr: 'contains(in_party.content, ";panelFocus=Leave party. Members: alice (leader), online;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.screenshot: { name: "themes_a11y_party_page" }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+
+  - name: rebound_key
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "rebind=key.questlines.list_view=key.keyboard.g" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:themes_a11y/hub" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;")'
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: hint }
+          expr: 'contains(hint.content, ",list:G,")'
+      - assert:
+          expr: 'contains(hint.content, ";list=false;") && contains(hint.content, ",back:Alt+")'
+          message: "Hints read the current binding, with the Alt modifier for history"
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: still_graph }
+          expr: 'contains(still_graph.content, ";list=false;")'
+      - client.alice.input.key: { key: "key.keyboard.g", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: list }
+          expr: 'contains(list.content, ";list=true;")'
+      - client.alice.input.key: { key: "key.keyboard.g", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: graph }
+          expr: 'contains(graph.content, ";list=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "rebind=key.questlines.list_view=key.keyboard.l" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: restored }
+          expr: 'contains(restored.content, ",list:L,")'
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+
+  - name: text_scale
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:themes_a11y/hub" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;")'
+      - client.alice.input.mouse_move: { x: 240, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "themes_a11y_text_1x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=1.5" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: scaled }
+          expr: 'contains(scaled.content, ";textScale=1.5;")'
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.screenshot: { name: "themes_a11y_text_1_5x", must_differ_from: "themes_a11y_text_1x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=1.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: unscaled }
+          expr: 'contains(unscaled.content, ";textScale=1.0;")'
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'

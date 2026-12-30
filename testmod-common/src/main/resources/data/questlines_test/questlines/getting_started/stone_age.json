@@ -1,0 +1,13 @@
+{
+  "title": "Stone Age",
+  "description": "Mine into the ground and collect cobblestone.",
+  "position": [6, 0],
+  "requires": "crafting_table",
+  "hide_details_until_unlocked": true,
+  "objectives": [
+    { "id": "cobblestone", "type": "have_item", "item": "minecraft:cobblestone", "count": 8 }
+  ],
+  "rewards": [
+    { "type": "item", "item": "minecraft:stone_pickaxe" }
+  ]
+}

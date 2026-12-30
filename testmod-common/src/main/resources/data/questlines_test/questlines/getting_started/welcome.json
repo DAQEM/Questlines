@@ -1,0 +1,20 @@
+{
+  "title": "Welcome!",
+  "subtitle": "Read me first",
+  "description": [
+    "Welcome to the Questlines sample book.",
+    "Tick the checkmark to begin your journey.",
+    "---",
+    "Tip: Press F to fit the questline to your screen, N to jump to the next available quest, or / to search."
+  ],
+  "icon": "minecraft:book",
+  "position": [0, 0],
+  "size": 1.5,
+  "claim": "auto",
+  "objectives": [
+    { "id": "read", "type": "checkmark", "title": "I have read the introduction" }
+  ],
+  "rewards": [
+    { "type": "xp", "amount": 10 }
+  ]
+}

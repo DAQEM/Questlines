@@ -1,0 +1,8 @@
+{
+  "title": "Supply Bundle",
+  "icon": "minecraft:bundle",
+  "rewards": [
+    { "type": "item", "item": "minecraft:torch", "count": 2 },
+    { "type": "item", "item": "minecraft:compass" }
+  ]
+}

@@ -1,0 +1,378 @@
+name: questlines_ui_polish
+description: >
+  UI polish on a real client. The text scale also reaches the sidebar search box (the text field is drawn scaled and
+  clicks are mapped back, so the cursor lands where the player clicked) and the state filter chips above the map (they
+  grow with the text and wrap into rows instead of running under the detail panel). In playtest mode the "Leave
+  playtest" and "Reset all" bar sits above the canvas toolbar instead of on top of it, and never touches the Edit
+  button, the minimap or the detail panel, at 1x and at 2x. The test mod writes what the open book shows to
+  questlines_test/book_state.json (";key=value;" pairs, read with fs.read) and applies client settings written to
+  questlines_test/client_request.txt. The window is 960x540 (GUI scale 2, a 480x270 GUI).
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+  - client.alice.input.look: { yaw: 0.0, pitch: 90.0 }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: ui_polish_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book loads without problems"
+
+  # The normal text size: these screenshots must stay pixel-identical to the book before the text scale reached the
+  # search box and the chips (compare them with a run of the previous build).
+  - name: ui_polish_look_1x
+    steps:
+      # Clear the "chat messages can't be verified" toast from joining the server and the chat before the screenshots.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "clear_overlays=ui_polish_look_1x" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";cleared=ui_polish_look_1x;")'
+      - client.alice.screen.close: {}
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=\ntext_scale=1.0" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;") && contains(open.content, ";textScale=1.0;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed_panel }
+          expr: 'contains(closed_panel.content, ";selected=null;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "ui_polish_map_1x" }
+      # Typed search text, then a click outside the book so no blinking cursor shows.
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.char: { text: "wel" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: typed }
+          expr: 'contains(typed.content, ";query=wel;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_polish_search_1x" }
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";query=;") && contains(cleared.content, ";open=true;")'
+      # A second Escape leaves the empty search box.
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: left }
+          expr: 'contains(left.content, ";searchFocused=false;") && contains(left.content, ";open=true;")'
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: list }
+          expr: 'contains(list.content, ";list=true;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_polish_list_1x" }
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - client.alice.screen.close: {}
+
+  # At 2x the search box and the chips grow with the text; a click in the search text lands the cursor under the
+  # pointer; the chips wrap (or shrink to badges) instead of running under the detail panel.
+  - name: ui_polish_text_scale_2x
+    steps:
+      - client.alice.screen.close: {}
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=\ntext_scale=2.0" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";textScale=2.0;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: map }
+          expr: 'contains(map.content, ";selected=null;") && contains(map.content, ";searchHeight=25;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: settled }
+      - assert:
+          expr: 'contains(settled.content, ";chipOverlap=false;") && contains(settled.content, ";chipsCompact=false;") && contains(settled.content, ";chipRows=2;") && contains(settled.content, ";toolbarOverlap=false;") && contains(settled.content, "@2.0;")'
+          message: "At 2x the search box is drawn at the text scale and the labelled chips wrap into two rows without overlap"
+      - assert:
+          expr: 'contains(settled.content, ";minimap=true;") && contains(settled.content, ";playtestControls=1;") && contains(settled.content, ";playtestOverlap=false;")'
+          message: "At 2x the minimap sits above the taller Playtest and Edit buttons instead of behind them"
+      - client.alice.screenshot: { name: "ui_polish_map_2x" }
+      # Type, then click between "wel" and "come": the click is mapped back to the unscaled text, so the cursor lands
+      # after the third letter (an unmapped click would land after the fifth).
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.char: { text: "welcome" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: typed }
+          expr: 'contains(typed.content, ";query=welcome;") && contains(typed.content, ";searchCursor=7;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 52, y: 45 }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: clicked }
+          expr: 'contains(clicked.content, ";searchCursor=3;") && contains(clicked.content, ";searchFocused=true;")'
+      # Editing keys reach the text field with their SDL key code: Home, End and Ctrl+A (64 = left Ctrl).
+      - client.alice.input.key: { key: "key.keyboard.home", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: home }
+          expr: 'contains(home.content, ";searchCursor=0;")'
+      - client.alice.input.key: { key: "key.keyboard.end", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: end }
+          expr: 'contains(end.content, ";searchCursor=7;")'
+      - client.alice.input.key: { key: "key.keyboard.a", action: "tap", modifiers: 64 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.char: { text: "x" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: replaced }
+          expr: 'contains(replaced.content, ";query=x;") && contains(replaced.content, ";searchCursor=1;")'
+      - client.alice.input.key: { key: "key.keyboard.a", action: "tap", modifiers: 64 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.char: { text: "welcome" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: retyped }
+          expr: 'contains(retyped.content, ";query=welcome;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_polish_search_2x" }
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: left }
+          expr: 'contains(left.content, ";query=;") && contains(left.content, ";searchFocused=false;") && contains(left.content, ";open=true;")'
+      # The list view starts below the larger chips.
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: list }
+          expr: 'contains(list.content, ";list=true;") && !contains(list.content, ";listTop=21;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_polish_list_2x" }
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      # With the detail panel open two rows of 2x labels no longer fit: the chips shrink to their badges.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel }
+          expr: 'contains(panel.content, ";selected=questlines_test:getting_started/welcome;") && contains(panel.content, ";list=false;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel_settled }
+      - assert:
+          expr: 'contains(panel_settled.content, ";chipOverlap=false;") && contains(panel_settled.content, ";chipsCompact=true;") && contains(panel_settled.content, ";chipRows=1;")'
+          message: "With the detail panel open the 2x chips shrink to badges inside what stays visible of the canvas"
+      - client.alice.screenshot: { name: "ui_polish_panel_2x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=1.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: back }
+          expr: 'contains(back.content, ";textScale=1.0;") && contains(back.content, ";chipRows=1;") && contains(back.content, ";searchHeight=16;")'
+      - client.alice.screen.close: {}
+
+  # Playtest mode: the bar with "Leave playtest" and "Reset all" sits above the toolbar, and with the quest box keeps
+  # clear of the toolbar, the Edit button, the minimap, the chips and the detail panel, at 1x and at 2x.
+  - name: ui_polish_playtest_layout
+    steps:
+      - client.alice.screen.close: {}
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=\ntext_scale=1.0" }
+      - server.run_command: { command: "execute as alice run questlines playtest start", save_as: started }
+      - assert:
+          expr: 'started.result == 1'
+          message: "Editors can start playtest"
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: pt_on }
+          expr: 'contains(pt_on.content, ";playtest=true;")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel }
+          expr: 'contains(panel.content, ";selected=questlines_test:getting_started/welcome;") && contains(panel.content, ";textScale=1.0;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel_1x }
+      - assert:
+          expr: 'contains(panel_1x.content, ";playtestOverlap=false;") && contains(panel_1x.content, ";playtestControls=3;")'
+          message: "At 1x with the panel open the bar and the quest box keep clear of the toolbar and the panel"
+      - client.alice.screenshot: { name: "ui_polish_playtest_panel_1x" }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: map_1x }
+          expr: 'contains(map_1x.content, ";selected=null;") && contains(map_1x.content, ";minimap=true;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: map_1x_settled }
+      - assert:
+          expr: 'contains(map_1x_settled.content, ";playtestOverlap=false;") && contains(map_1x_settled.content, ";toolbarOverlap=false;")'
+          message: "At 1x the playtest bar keeps clear of the toolbar, the Edit button and the minimap"
+      - client.alice.screenshot: { name: "ui_polish_playtest_map_1x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=2.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: map_2x }
+          expr: 'contains(map_2x.content, ";textScale=2.0;")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: map_2x_settled }
+      - assert:
+          expr: 'contains(map_2x_settled.content, ";playtestOverlap=false;") && contains(map_2x_settled.content, ";toolbarOverlap=false;") && contains(map_2x_settled.content, ";minimap=true;")'
+          message: "At 2x the playtest bar keeps clear of the wrapped toolbar, the Edit button and the minimap"
+      - client.alice.screenshot: { name: "ui_polish_playtest_map_2x", must_differ_from: "ui_polish_playtest_map_1x" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel_2x }
+          expr: 'contains(panel_2x.content, ";selected=questlines_test:getting_started/welcome;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel_2x_settled }
+      - assert:
+          expr: 'contains(panel_2x_settled.content, ";playtestOverlap=false;") && contains(panel_2x_settled.content, ";toolbarOverlap=false;")'
+          message: "At 2x with the panel open the playtest controls keep clear of the toolbar, the chips and the panel (the toolbar keeps normal-size labels to make room)"
+      - client.alice.screenshot: { name: "ui_polish_playtest_panel_2x" }
+      # The list view and the home page (no toolbar there: the bar sits at the bottom, left of the Edit button).
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: list_2x }
+          expr: 'contains(list_2x.content, ";list=true;") && contains(list_2x.content, ";playtestOverlap=false;")'
+      - client.alice.screenshot: { name: "ui_polish_playtest_list_2x" }
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: home_2x }
+          expr: 'contains(home_2x.content, ";home=true;") && contains(home_2x.content, ";playtestOverlap=false;") && contains(home_2x.content, ";playtestControls=2;")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.screenshot: { name: "ui_polish_playtest_home_2x" }
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      # Back at 1x, "Leave playtest" is clicked where it now sits: above the toolbar.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=1.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: back }
+          expr: 'contains(back.content, ";textScale=1.0;") && contains(back.content, ";home=false;") && contains(back.content, ";playtestFirst=138,219,")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 150, y: 226 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: pt_off }
+          expr: 'contains(pt_off.content, ";playtest=false;")'
+      - client.alice.screen.close: {}

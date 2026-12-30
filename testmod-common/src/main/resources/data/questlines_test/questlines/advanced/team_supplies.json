@@ -1,0 +1,14 @@
+{
+  "title": "Team Supplies",
+  "subtitle": "A team quest",
+  "description": "Progress is shared with your party or scoreboard team: when one member ticks the checkmark, the quest is done for everyone. Each member claims the rewards once.",
+  "icon": "minecraft:chest",
+  "position": [16, 5],
+  "scope": "team",
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ],
+  "rewards": [
+    { "type": "xp", "amount": 5 }
+  ]
+}

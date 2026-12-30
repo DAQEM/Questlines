@@ -1,0 +1,13 @@
+{
+  "title": "Iron Age",
+  "description": "Completes while you hold the `questlines_test:iron_age` stage, and grants `questlines_test:steel_age`.\nOperators: `/questlines stage @s add questlines_test:iron_age`.",
+  "icon": "minecraft:iron_ingot",
+  "position": [14, 0],
+  "claim": "auto",
+  "objectives": [
+    { "id": "iron_age", "type": "stage", "stage": "questlines_test:iron_age" }
+  ],
+  "rewards": [
+    { "type": "stage", "stage": "questlines_test:steel_age" }
+  ]
+}

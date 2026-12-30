@@ -1,0 +1,12 @@
+{
+  "title": "Winter Festival",
+  "subtitle": "A dated event",
+  "description": "Only available during the festival. Outside its dates the quest stays locked, and a started quest that is not finished in time fails.",
+  "icon": "minecraft:snowball",
+  "position": [16, 0],
+  "available_from": "2099-12-20",
+  "available_until": "2099-12-31",
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

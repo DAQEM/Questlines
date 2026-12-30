@@ -1,0 +1,28 @@
+{
+	chapter.0F1E2D3C4B5A6978.title: "Getting Started"
+	chapter.0F1E2D3C4B5A6978.chapter_subtitle: ["Your first steps"]
+	chapter.0F1E2D3C4B5A6979.title: "The Nether"
+	chapter_group.5B2E8D4F1A3C6E70.title: "Dimensions"
+	file.0000000000000001.title: "Fixture Pack"
+	quest.1D0C3A5B7E9F2041.title: "Punch a Tree"
+	quest.1D0C3A5B7E9F2041.quest_subtitle: "Every journey starts with wood"
+	quest.1D0C3A5B7E9F2041.quest_desc: [
+		"Find a tree and &lpunch&r it."
+		""
+		"&aGreen&r text and a *star*."
+		"{@pagebreak}"
+		"{image:minecraft:textures/block/oak_log.png width:50 height:50 align:center}"
+		"Second page."
+	]
+	quest.1D0C3A5B7E9F2042.title: "Zombie Trouble"
+	quest.1D0C3A5B7E9F2043.title: "Lucky Draw"
+	quest.1D0C3A5B7E9F2044.title: "Water Works"
+	quest.1D0C3A5B7E9F2045.title: "Jack of All Trades"
+	quest.1D0C3A5B7E9F2046.title: "Build a Portal"
+	quest.1D0C3A5B7E9F2046.quest_desc: ["{ftbquests.fixture.portal_hint}"]
+	reward_table.4CF0000000000001.title: "Common Loot"
+	reward_table.4CF0000000000002.title: "Dungeon Loot"
+	reward_table.4CF0000000000003.title: "Rare Loot"
+	task.2A00000000000003.title: "Read the rules"
+	reward.6A00000000000002.title: "Snack"
+}

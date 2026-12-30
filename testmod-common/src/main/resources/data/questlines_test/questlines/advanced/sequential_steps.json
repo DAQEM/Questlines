@@ -1,0 +1,12 @@
+{
+  "title": "Step by Step",
+  "description": "Complete each step in order.",
+  "position": [6, 5],
+  "icon": "minecraft:ladder",
+  "objectives_order": "sequential",
+  "objectives": [
+    { "id": "first", "type": "checkmark", "title": "Step 1: Begin" },
+    { "id": "second", "type": "submit_item", "item": "minecraft:cobblestone", "count": 2, "hidden_until_previous": true },
+    { "id": "third", "type": "checkmark", "title": "Step 3: Finish", "hidden_until_previous": true }
+  ]
+}

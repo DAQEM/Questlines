@@ -1,0 +1,8 @@
+title: End of the Line
+description: Keep pressing right.
+position: [6, 0]
+icon: minecraft:lead
+requires: [east]
+objectives:
+  - id: done
+    type: checkmark

@@ -1,0 +1,21 @@
+{
+  "title": "Manual Contract",
+  "subtitle": "Accept before starting",
+  "description": "Accept this contract first, then tick the checkmark to fulfill it.",
+  "completion_text": "Contract fulfilled! Your on_complete bonus XP was granted right away.",
+  "position": [10, 3],
+  "icon": "minecraft:writable_book",
+  "accept": "manual",
+  "claim": "manual",
+  "aliases": ["old_contract"],
+  "tags": ["contract", "manual"],
+  "objectives": [
+    { "id": "sign", "type": "checkmark", "title": "Fulfill the contract" }
+  ],
+  "on_complete": [
+    { "type": "xp", "amount": 15 }
+  ],
+  "rewards": [
+    { "type": "item", "item": "minecraft:gold_ingot" }
+  ]
+}

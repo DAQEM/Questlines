@@ -1,0 +1,12 @@
+title: Carpenter
+description: Planks you are given or pick up do not count; only planks you craft yourself.
+position: [2, 0]
+objectives:
+  - id: planks
+    type: have_item
+    item: minecraft:oak_planks
+    count: 8
+    only_from_crafting: true
+rewards:
+  - type: xp
+    amount: 10

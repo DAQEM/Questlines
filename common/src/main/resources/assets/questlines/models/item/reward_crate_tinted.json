@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "questlines:item/reward_crate_tinted",
+    "layer1": "questlines:item/reward_crate_trim"
+  }
+}

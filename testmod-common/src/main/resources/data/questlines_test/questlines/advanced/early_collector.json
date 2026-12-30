@@ -1,0 +1,12 @@
+{
+  "title": "Ahead of the Curve",
+  "description": "Counts iron ingots even before the contract unlocks it.",
+  "position": [12, 3],
+  "icon": "minecraft:iron_ingot",
+  "requires": ["old_contract"],
+  "progress_before_unlock": true,
+  "claim": "auto",
+  "objectives": [
+    { "id": "iron", "type": "have_item", "item": "minecraft:iron_ingot", "count": 4 }
+  ]
+}

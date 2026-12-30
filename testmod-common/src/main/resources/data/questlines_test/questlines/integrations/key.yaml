@@ -1,0 +1,10 @@
+title: Vault Key
+description: Its Arc reward unlocks the vault without opening the sealed door.
+position: [0, 2]
+objectives:
+  - id: forge
+    type: checkmark
+    title: Forge the key
+rewards:
+  - type: questlines:unlock_quest
+    quest: questlines_test:integrations/vault

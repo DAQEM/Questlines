@@ -1,0 +1,10 @@
+{
+  "title": "Careful Climb",
+  "description": "Fails if you die before ticking the checkmark.",
+  "icon": "minecraft:totem_of_undying",
+  "position": [16, 3],
+  "fail_on": "death",
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

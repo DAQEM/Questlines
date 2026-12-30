@@ -1,0 +1,12 @@
+title: Playtest Reward
+description: Gives a diamond, except while playtesting.
+icon: minecraft:diamond
+position: [4, 0]
+requires: pt_gather
+claim: auto
+objectives:
+  - id: done
+    type: checkmark
+rewards:
+  - type: item
+    item: minecraft:diamond

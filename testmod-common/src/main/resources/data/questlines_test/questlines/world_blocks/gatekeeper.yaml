@@ -1,0 +1,8 @@
+title: Gatekeeper
+description: Quest Barriers set to this quest let you through once it is done.
+icon: minecraft:iron_door
+position: [0, 2]
+objectives:
+  - id: knock
+    type: checkmark
+    title: Knock on the gate

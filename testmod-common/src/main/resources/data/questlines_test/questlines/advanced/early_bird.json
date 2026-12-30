@@ -1,0 +1,10 @@
+{
+  "title": "Early Bird",
+  "description": "Unlocks as soon as Branch C is started.",
+  "position": [3, 3],
+  "icon": "minecraft:feather",
+  "requires": [{ "quest": "branch_c", "state": "started" }],
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

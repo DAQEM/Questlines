@@ -1,0 +1,7 @@
+{
+  "title": "Questlines Sample Book",
+  "categories": [
+    { "id": "basics", "title": "Basics", "order": 0 },
+    { "id": "showcase", "title": "Feature Showcase", "order": 1 }
+  ]
+}

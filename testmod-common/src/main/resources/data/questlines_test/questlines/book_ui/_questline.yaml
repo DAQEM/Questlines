@@ -1,0 +1,12 @@
+# Sample questline for the quest book UI: cycling tag icons, waypoints, share links, filters, the list view,
+# the minimap (quests far apart) and the "questline complete" card.
+title: Quest Book Tour
+description: A tour of the quest book's features.
+icon: minecraft:spyglass
+order: 3
+category: showcase
+focus: tour_start
+defaults:
+  shape: circle
+  visibility: always
+  claim: manual

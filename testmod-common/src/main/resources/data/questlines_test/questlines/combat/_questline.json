@@ -1,0 +1,11 @@
+{
+  "title": "Combat",
+  "description": "Defend yourself against the creatures of the night.",
+  "icon": "minecraft:iron_sword",
+  "order": 1,
+  "category": "basics",
+  "defaults": {
+    "shape": "square",
+    "claim": "auto"
+  }
+}

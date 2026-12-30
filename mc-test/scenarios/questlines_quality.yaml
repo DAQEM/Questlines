@@ -1,0 +1,330 @@
+name: questlines_quality
+description: >
+  Quality checks across two clients. Visual snapshots of the quest book (canvas, detail panel) and the pinned quests
+  HUD on a fixed questline; team quest progress made by one client reaching the other client's open book; and a book
+  change after a reload reaching both open books. The test mod writes what the open book shows, including the
+  selected quest's state and counts as seen by that client, to questlines_test/book_state.json in each client's
+  directory, and the ids of the open questline's quests.
+  Snapshot baselines live in mc-test/snapshots/<loader>/book_look/. After a deliberate change to the book's look,
+  regenerate them with tools/update_book_snapshots.sh and review the new images before committing them.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - client.bob.window.resize: { width: 960, height: 540 }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  # Creative: no hearts or hunger in the HUD snapshot.
+  - server.player.set_gamemode: { name: "alice", mode: "creative" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+  - server.player.teleport: { name: "bob", pos: [3.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  # Snapshots must not catch toasts, action bar messages or other tracked quests. The client config is watched, and
+  # keys left out keep their values.
+  - fs.write:
+      path: "config/questlines/questlines-client.yaml"
+      scope: client.alice
+      content: |
+        hud:
+          max_quests: 1
+        notifications:
+          completed_toast: false
+          unlocked_toast: false
+          claim_sound: false
+          progress_actionbar: false
+          questline_complete_card: false
+  # A small questline only this scenario uses, with a quest in each look: active with progress, claimed, locked and
+  # active without progress.
+  - fs.write:
+      path: "config/questlines/book/questlines_test/quality_look/_questline.yaml"
+      content: |
+        title: Look Check
+        description: Fixed quests for the visual snapshots.
+        icon: minecraft:spyglass
+        order: 99
+        focus: start
+        defaults:
+          shape: circle
+          visibility: always
+          claim: auto
+  - fs.write:
+      path: "config/questlines/book/questlines_test/quality_look/start.yaml"
+      content: |
+        title: Start Here
+        subtitle: Two of four logs
+        description: An active quest with some progress.
+        icon: minecraft:oak_sapling
+        position: [0, 0]
+        claim: manual
+        objectives:
+          - id: logs
+            type: break_block
+            block: minecraft:oak_log
+            count: 4
+          - id: stone
+            type: break_block
+            block: minecraft:stone
+            count: 2
+        rewards:
+          - type: item
+            item: minecraft:bread
+            count: 2
+  - fs.write:
+      path: "config/questlines/book/questlines_test/quality_look/done.yaml"
+      content: |
+        title: Already Done
+        icon: minecraft:emerald
+        position: [3, 0]
+        objectives:
+          - id: ok
+            type: checkmark
+  - fs.write:
+      path: "config/questlines/book/questlines_test/quality_look/after_done.yaml"
+      content: |
+        title: Next Up
+        icon: minecraft:iron_pickaxe
+        shape: square
+        position: [3, 2]
+        requires: [done]
+        objectives:
+          - id: ok
+            type: checkmark
+  - fs.write:
+      path: "config/questlines/book/questlines_test/quality_look/locked.yaml"
+      content: |
+        title: Not Yet
+        icon: minecraft:diamond
+        shape: diamond
+        position: [6, 0]
+        requires: [start]
+        objectives:
+          - id: ok
+            type: checkmark
+  - server.datapack.reload: {}
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.run_command: { command: "questlines progress bob reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: quality_look_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book and the look check questline load without problems"
+
+  # Keep this case before the others: their commands put messages in alice's chat.
+  - name: book_look_snapshots
+    steps:
+      - client.alice.screen.close: {}
+      # The client config written in setup is applied by a file watcher: wait until the client uses it, so the
+      # progress below shows no action bar message and the tracker shows one quest.
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: configured }
+          expr: 'contains(configured.content, ";hudMaxQuests=1;") && contains(configured.content, ";progressActionbar=false;")'
+      - server.run_command: { command: "questlines progress alice reset questlines_test:quality_look" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:quality_look/done" }
+      - server.run_command: { command: "questlines progress alice set questlines_test:quality_look/start logs 2" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:quality_look/locked", save_as: locked }
+      - server.run_command: { command: "questlines_test state alice questlines_test:quality_look/done", save_as: done }
+      - assert:
+          expr: 'contains(str(locked.output), "state=LOCKED") && contains(str(done.output), "state=CLAIMED")'
+          message: "The look check quests are in their intended states"
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 90.0 }
+      # Clear the join and game mode messages and the commands' feedback from the chat.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "clear_overlays=book_look_snapshots" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";cleared=book_look_snapshots;")'
+      # Park the cursor in the corner, away from anything with a hover state.
+      - client.alice.input.mouse_move: { x: 1, y: 1 }
+      # The tracker shows the quest that progressed last.
+      - client.alice.screenshot: { name: "book_look/hud", snapshot: true, max_dssim: 0.02 }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:quality_look/start" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel }
+          expr: 'contains(panel.content, ";open=true;") && contains(panel.content, ";selected=questlines_test:quality_look/start;")'
+      - assert:
+          expr: 'contains(panel.content, ";selState=ACTIVE;") && contains(panel.content, ";selCounts=logs:2|stone:0|;") && contains(panel.content, ";questline=questlines_test:quality_look;")'
+          message: "The book opens the look check questline with the active quest selected"
+      # Let the detail panel finish sliding in.
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.input.mouse_move: { x: 1, y: 1 }
+      - client.alice.screenshot: { name: "book_look/detail_panel", snapshot: true, max_dssim: 0.02 }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      # Escape closes the detail panel and leaves the canvas.
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: canvas }
+          expr: 'contains(canvas.content, ";open=true;") && contains(canvas.content, ";selected=null;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "book_look/canvas", snapshot: true, max_dssim: 0.02, must_differ_from: "book_look/detail_panel" }
+      - client.alice.screen.close: {}
+
+  - name: live_sync_team_progress_between_clients
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      - server.run_command: { command: "execute as alice run questlines party create", save_as: created }
+      - server.run_command: { command: "execute as alice run questlines party invite bob", save_as: invited }
+      - server.run_command: { command: "execute as bob run questlines party join alice", save_as: joined }
+      - assert:
+          expr: 'created.result == 1 && invited.result == 1 && joined.result == 1'
+          message: "Alice and bob share a party"
+      # The join refreshes both books on their next tick.
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:teams_time/stockpile" }
+      - server.run_command: { command: "execute as bob run questlines open questlines_test:teams_time/stockpile" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.bob, save_as: bob_open }
+          expr: 'contains(bob_open.content, ";selected=questlines_test:teams_time/stockpile;") && contains(bob_open.content, ";selCounts=logs:0|stone:0|;")'
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_open }
+          expr: 'contains(alice_open.content, ";selected=questlines_test:teams_time/stockpile;") && contains(alice_open.content, ";selCounts=logs:0|stone:0|;")'
+      # Alice's progress shows up in bob's open book.
+      - server.run_command: { command: "questlines progress alice set questlines_test:teams_time/stockpile logs 2" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.bob, save_as: bob_sees }
+          expr: 'contains(bob_sees.content, ";selCounts=logs:2|stone:0|;")'
+      - assert:
+          expr: 'contains(bob_sees.content, ";open=true;") && contains(bob_sees.content, ";selState=ACTIVE;")'
+          message: "Bob's open book shows alice's team quest progress"
+      # And bob's in alice's.
+      - server.run_command: { command: "questlines progress bob set questlines_test:teams_time/stockpile stone 3" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_sees }
+          expr: 'contains(alice_sees.content, ";selCounts=logs:2|stone:3|;")'
+      # Bob finishes the quest; alice's open book shows it done.
+      - server.run_command: { command: "questlines progress bob set questlines_test:teams_time/stockpile logs 5" }
+      - server.run_command: { command: "questlines progress bob set questlines_test:teams_time/stockpile stone 5" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_done }
+          expr: 'contains(alice_done.content, ";selCounts=logs:5|stone:5|;") && !contains(alice_done.content, ";selState=ACTIVE;")'
+      - assert:
+          expr: 'contains(alice_done.content, ";open=true;") && (contains(alice_done.content, ";selState=COMPLETED;") || contains(alice_done.content, ";selState=CLAIMED;"))'
+          message: "Alice's open book shows the team quest completed by bob"
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+
+  - name: live_book_update_reaches_both_clients
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:teams_time/stockpile" }
+      - server.run_command: { command: "execute as bob run questlines open questlines_test:teams_time/stockpile" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_before }
+          expr: 'contains(alice_before.content, ";open=true;") && contains(alice_before.content, ";questline=questlines_test:teams_time;")'
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.bob, save_as: bob_before }
+          expr: 'contains(bob_before.content, ";open=true;") && contains(bob_before.content, ";questline=questlines_test:teams_time;")'
+      - assert:
+          expr: '!contains(alice_before.content, "~questlines_test:teams_time/quality_probe~") && !contains(bob_before.content, "~questlines_test:teams_time/quality_probe~")'
+          message: "The probe quest does not exist yet"
+      # A packmaker adds a quest to the questline both players are looking at.
+      - fs.write:
+          path: "config/questlines/book/questlines_test/teams_time/quality_probe.yaml"
+          content: |
+            title: Fresh Off the Press
+            description: Added while both books were open.
+            icon: minecraft:paper
+            position: [6, 4]
+            objectives:
+              - id: done
+                type: checkmark
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_after }
+          expr: 'contains(alice_after.content, "~questlines_test:teams_time/quality_probe~")'
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.bob, save_as: bob_after }
+          expr: 'contains(bob_after.content, "~questlines_test:teams_time/quality_probe~")'
+      - assert:
+          expr: 'contains(alice_after.content, ";open=true;") && contains(alice_after.content, ";questline=questlines_test:teams_time;") && contains(bob_after.content, ";open=true;") && contains(bob_after.content, ";questline=questlines_test:teams_time;")'
+          message: "Both open books show the new quest without being reopened"
+      # Removing it again reaches both books as well.
+      - fs.write: { path: "config/questlines/book/questlines_test/teams_time/quality_probe.yaml", content: "disabled: true\n" }
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alice_gone }
+          expr: '!contains(alice_gone.content, "~questlines_test:teams_time/quality_probe~")'
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.bob, save_as: bob_gone }
+          expr: '!contains(bob_gone.content, "~questlines_test:teams_time/quality_probe~")'
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}

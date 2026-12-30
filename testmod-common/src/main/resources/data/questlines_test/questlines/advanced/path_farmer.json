@@ -1,0 +1,13 @@
+{
+  "title": "Path of the Farmer",
+  "description": "Choose farming over mining.",
+  "position": [2, 7],
+  "icon": "minecraft:iron_hoe",
+  "exclusive_group": "starter_path",
+  "objectives": [
+    { "id": "choose", "type": "checkmark", "title": "Choose the farmer's path" }
+  ],
+  "rewards": [
+    { "type": "item", "item": "minecraft:iron_hoe" }
+  ]
+}

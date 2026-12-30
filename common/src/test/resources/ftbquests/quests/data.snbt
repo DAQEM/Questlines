@@ -1,0 +1,17 @@
+{
+	default_autoclaim_rewards: "disabled"
+	default_consume_items: false
+	default_quest_shape: "circle"
+	default_reward_team: false
+	disable_gui: false
+	drop_loot_crates: true
+	emergency_items: [ ]
+	fallback_locale: "en_us"
+	grid_scale: 0.5d
+	icon: { count: 1, id: "minecraft:book" }
+	id: "0000000000000001"
+	lock_message: ""
+	loot_crate_no_drop: { boss: 0, monster: 600, passive: 4000 }
+	progression_mode: "linear"
+	version: 13
+}

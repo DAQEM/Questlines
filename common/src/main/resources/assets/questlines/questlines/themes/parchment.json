@@ -1,0 +1,90 @@
+{
+  "name": "Parchment",
+  "sprites": "questlines:theme/parchment",
+  "colors": {
+    "text_dark": "#3A2614",
+    "text_muted": "#7E6248",
+    "text_disabled": "#A8977A",
+    "text_success": "#2F6A3A",
+    "objective_done": "#36803F",
+    "header_text": "#E9D7B4",
+    "header_title": "#FFF4D8",
+    "entry_text": "#3A2614",
+    "entry_text_selected": "#2B1D17",
+    "button_text": "#3A2614",
+    "button_gold_text": "#2B1D17",
+    "category_text": "#6B3F1C",
+    "gold": "#D49A2E",
+    "gold_dark": "#8C5E16",
+    "outline": "#2B1D17",
+    "paper_edge": "#C49660",
+    "paper_line": "#DCC9A4",
+    "grid_minor": "#EFE3C9",
+    "grid_major": "#E5D4B2",
+    "bar_background": "#DCCBA8",
+    "bar_fill": "#3F7FB8",
+    "bar_done": "#3E9A58",
+    "edge_locked": "#B49E7E",
+    "edge_active": "#3F7FB8",
+    "edge_done": "#3E9A58",
+    "edge_highlight": "#C9871E",
+    "search_border": "#9C744A",
+    "search_background": "#FAF3E2",
+    "search_text": "#3A2614",
+    "search_hint": "#9A8062",
+    "sidebar_muted": "#7E6248",
+    "sidebar_separator": "#669C744A",
+    "sidebar_hover": "#18000000",
+    "sidebar_bar_background": "#C8B08A",
+    "scroll_track": "#C8B08A",
+    "scroll_thumb": "#7A4B28",
+    "slot": "#EEDFC0",
+    "slot_highlight": "#F8E2A6",
+    "highlight_background": "#FFF3D0",
+    "card": "#FBF3E0",
+    "minimap_background": "#F0F2E6CC",
+    "canvas_fade": "#B7F7EED7",
+    "toast_completed_header": "#F6CF6A",
+    "toast_completed_title": "#FFF4D8",
+    "toast_unlocked_header": "#7A4B28",
+    "toast_unlocked_title": "#2B1D17",
+    "tag_text": "#2B1D17",
+    "offline": "#8E7A64",
+    "online": "#3F8F45",
+    "admin_text": "#FF9A7A",
+    "status_pill_text": "#FFFFFF",
+    "states": {
+      "locked": {
+        "ring": "#80725F",
+        "fill": "#D8CCB4"
+      },
+      "available": {
+        "ring": "#2F8F84",
+        "fill": "#E9F5EC"
+      },
+      "active": {
+        "ring": "#3F7FB8",
+        "fill": "#FBF5E6"
+      },
+      "completed": {
+        "ring": "#D49A2E",
+        "fill": "#FFF0C8"
+      },
+      "claimed": {
+        "ring": "#3E9A58",
+        "fill": "#E2EED8"
+      },
+      "excluded": {
+        "ring": "#8C5E50",
+        "fill": "#DCCAB8"
+      },
+      "failed": {
+        "ring": "#A8402E",
+        "fill": "#F0D4C4"
+      }
+    }
+  },
+  "metrics": {
+    "text_shadow": false
+  }
+}

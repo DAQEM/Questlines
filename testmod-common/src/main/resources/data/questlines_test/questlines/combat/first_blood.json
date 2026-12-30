@@ -1,0 +1,12 @@
+{
+  "title": "First Blood",
+  "description": "Defeat a hostile creature.",
+  "position": [0, 0],
+  "requires": "getting_started/crafting_table",
+  "objectives": [
+    { "id": "kill", "type": "kill", "entities": ["minecraft:zombie", "minecraft:skeleton", "minecraft:spider"] }
+  ],
+  "rewards": [
+    { "type": "item", "item": "minecraft:bread", "count": 4 }
+  ]
+}

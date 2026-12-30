@@ -1,0 +1,14 @@
+{
+  "title": "Tribute",
+  "description": "The quest book hungers for stone.\nHand in cobblestone to receive something shiny.",
+  "position": [8, 0],
+  "shape": "diamond",
+  "requires": "stone_age",
+  "claim": "auto",
+  "objectives": [
+    { "id": "offering", "type": "submit_item", "item": "minecraft:cobblestone", "count": 16 }
+  ],
+  "rewards": [
+    { "type": "command", "command": "/give {player} minecraft:diamond 1", "title": "A shiny diamond", "icon": "minecraft:diamond" }
+  ]
+}

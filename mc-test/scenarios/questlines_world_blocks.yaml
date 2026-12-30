@@ -1,0 +1,553 @@
+name: questlines_world_blocks
+description: >
+  The world blocks with the questlines_test:world_blocks sample questline on a dedicated server: placing each block,
+  hopper and pipe (item and fluid transfer API) insertion into the Submission Station, Quest Barrier passability on the
+  client and the server (quest, stage and the bypass permission), Quest Detector redstone output and trigger mode,
+  and the Quest Board and Quest Display opening the book.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: world_blocks_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The book with the world_blocks questline loads without problems"
+      - server.run_command: { command: "questlines_test text questlines_test:world_blocks/water_delivery water", save_as: water_text }
+      - assert:
+          expr: 'contains(str(water_text.output), "text=Hand in 2 buckets of Water")'
+          message: "submit_fluid describes its amount in buckets and names the fluid"
+      - server.run_command: { command: "questlines_test text questlines_test:world_blocks/water_delivery lava", save_as: lava_text }
+      - assert:
+          expr: 'contains(str(lava_text.output), "text=Hand in 500 mB of")'
+          message: "Amounts that are not whole buckets are shown in millibuckets"
+
+  - name: place_each_world_block
+    steps:
+      - client.alice.screen.close: {}
+      - server.world.clear_area: { from: [-1, 4, 1], to: [1, 6, 3] }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 45.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 45.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      # Each block is placed by alice from her hand, facing her, and owned by her.
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:submission_station" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: station }
+          expr: 'station.block == "questlines:submission_station"'
+      - server.run_command: { command: "questlines block 0 4 2 info", save_as: station_info }
+      - assert:
+          expr: 'station_info.result == 2 && contains(str(station_info.output), "owner=alice") && contains(str(station_info.output), "binding=player")'
+          message: "A placed Submission Station belongs to the player who placed it"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_board" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: board }
+          expr: 'board.block == "questlines:quest_board"'
+      - assert:
+          expr: 'board.properties.facing == "north"'
+          message: "The Quest Board faces the player who placed it"
+      - server.run_command: { command: "questlines block 0 4 2 info", save_as: board_info }
+      - assert:
+          expr: 'board_info.result == 1 && contains(str(board_info.output), "owner=alice") && contains(str(board_info.output), "mode=questline")'
+          message: "A placed Quest Board has its owner and default settings"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_display" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: display }
+          expr: 'display.block == "questlines:quest_display" && display.properties.facing == "north"'
+      - server.run_command: { command: "questlines block 0 4 2 info", save_as: display_info }
+      - assert:
+          expr: 'display_info.result == 3 && contains(str(display_info.output), "width=1") && contains(str(display_info.output), "height=1")'
+          message: "A placed Quest Display is a 1x1 panel"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_barrier" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: barrier }
+          expr: 'barrier.block == "questlines:quest_barrier"'
+      - server.run_command: { command: "questlines block 0 4 2 info", save_as: barrier_info }
+      - assert:
+          expr: 'barrier_info.result == 4 && contains(str(barrier_info.output), "requirement=quest")'
+          message: "A placed Quest Barrier waits for a quest by default"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_detector" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: detector }
+          expr: 'detector.block == "questlines:quest_detector"'
+      - server.run_command: { command: "questlines block 0 4 2 info", save_as: detector_info }
+      - assert:
+          expr: 'detector_info.result == 5 && contains(str(detector_info.output), "target=owner") && contains(str(detector_info.output), "radius=8") && contains(str(detector_info.output), "mode=signal")'
+          message: "A placed Quest Detector signals for its owner by default"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+      - server.player.clear_inventory: { name: "alice" }
+      # Settings are validated before they are saved.
+      - server.world.set_block: { pos: [0, 4, 2], block: "questlines:quest_display", properties: { facing: "north" } }
+      - server.run_command: { command: "questlines block 0 4 2 set width 9", save_as: too_wide }
+      - server.run_command: { command: "questlines block 0 4 2 set quest questlines_test:world_blocks/no_such_quest", save_as: unknown_quest }
+      - assert:
+          expr: 'too_wide.result == 0 && unknown_quest.result == 0'
+          message: "Out of range numbers and unknown quests are refused"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+
+  - name: station_takes_items_from_a_hopper
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.world.clear_area: { from: [4, 4, 4], to: [6, 6, 6] }
+      - server.world.set_block: { pos: [5, 4, 5], block: "questlines:submission_station" }
+      - server.run_command: { command: "questlines block 5 4 5 owner alice" }
+      - server.world.set_block: { pos: [5, 5, 5], block: "minecraft:hopper", properties: { facing: "down" } }
+      - server.run_command: { command: "item replace block 5 5 5 container.0 with minecraft:amethyst_shard 20" }
+      - server.run_command: { command: "item replace block 5 5 5 container.1 with minecraft:dirt 5" }
+      - wait_until:
+          timeout_ticks: 400
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:world_blocks/shard_delivery", save_as: shards }
+          expr: 'contains(str(shards.output), "state=CLAIMED") || contains(str(shards.output), "state=COMPLETED")'
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "execute if items block 5 5 5 container.* minecraft:amethyst_shard", save_as: shards_left }
+      - server.run_command: { command: "execute if items block 5 5 5 container.* minecraft:dirt", save_as: dirt_left }
+      - assert:
+          expr: 'shards_left.result == 4 && dirt_left.result == 5'
+          message: "The station takes the 16 shards the quest needs; the extra shards and the dirt stay in the hopper"
+      - server.run_command: { command: "execute if items block 5 4 5 container.* *", save_as: station_buffer }
+      - assert:
+          expr: '!station_buffer.success || station_buffer.result == 0'
+          message: "Nothing is left in the station's buffer"
+
+  - name: station_takes_items_and_fluids_from_pipes
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.world.clear_area: { from: [4, 4, -6], to: [6, 6, -4] }
+      - server.world.set_block: { pos: [5, 4, -5], block: "questlines:submission_station" }
+      - server.run_command: { command: "questlines block 5 4 -5 owner alice" }
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 -5 minecraft:water 1500", save_as: water1 }
+      - server.run_command: { command: "questlines_test count alice questlines_test:world_blocks/water_delivery water", save_as: water1_count }
+      - assert:
+          expr: 'water1.result == 1500 && water1_count.result == 1500'
+          message: "A pipe hands in 1.5 buckets of water through the loader's fluid API"
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 -5 minecraft:water 1000", save_as: water2 }
+      - assert:
+          expr: 'water2.result == 500'
+          message: "The station only takes the 500 mB the quest still needs"
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 -5 minecraft:water 1000", save_as: water3 }
+      - assert:
+          expr: 'water3.result == 0'
+          message: "Water is refused once no quest needs it"
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 -5 minecraft:lava 2000", save_as: lava }
+      - assert:
+          expr: 'lava.result == 500'
+          message: "Lava matches the #minecraft:lava objective"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:world_blocks/water_delivery", save_as: water_state }
+          expr: 'contains(str(water_state.output), "state=CLAIMED") || contains(str(water_state.output), "state=COMPLETED")'
+      - server.run_command: { command: "questlines_test pipe_item 5 4 -5 minecraft:dirt 3", save_as: dirt }
+      - server.run_command: { command: "questlines_test pipe_item 5 4 -5 minecraft:amethyst_shard 64", save_as: shards }
+      - server.run_command: { command: "questlines_test count alice questlines_test:world_blocks/shard_delivery shards", save_as: shard_count }
+      - assert:
+          expr: 'dirt.result == 0 && shards.result == 16 && shard_count.result == 16'
+          message: "The loader's item API inserts only the 16 shards the quest takes"
+      # A station placed with /setblock has no owner, so there is nobody to hand in for.
+      - server.world.set_block: { pos: [5, 4, -5], block: "minecraft:air" }
+      - server.world.set_block: { pos: [5, 4, -5], block: "questlines:submission_station" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 -5 minecraft:water 1000", save_as: unowned }
+      - assert:
+          expr: 'unowned.result == 0'
+          message: "A station without an online owner accepts nothing, so nothing is lost"
+      - server.world.set_block: { pos: [5, 4, -5], block: "minecraft:air" }
+
+  - name: barrier_blocks_until_quest_or_stage
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines stage alice remove questlines_test:world_gate" }
+      # Operators bypass barriers (questlines.barrier.bypass defaults to gamemasters), so alice walks as a player.
+      - server.run_command: { command: "deop alice" }
+      - server.world.clear_area: { from: [-8, 4, -1], to: [-1, 6, 1] }
+      - server.world.fill: { from: [-5, 4, 0], to: [-5, 5, 0], block: "questlines:quest_barrier" }
+      - server.run_command: { command: "questlines block -5 4 0 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.run_command: { command: "questlines block -5 5 0 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.input.look: { yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: blocked_client }
+      - server.player.query: { name: "alice", save_as: blocked_server }
+      - assert:
+          expr: 'blocked_client.pos[0] > -3.8 && blocked_server.pos[0] > -3.8'
+          message: "Without the quest the barrier is solid on the client and the server"
+
+      - server.run_command: { command: "questlines progress alice complete questlines_test:world_blocks/gatekeeper" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: passed_client }
+      - server.player.query: { name: "alice", save_as: passed_server }
+      - assert:
+          expr: 'passed_client.pos[0] < -5.5 && passed_server.pos[0] < -5.5'
+          message: "With the quest completed alice walks through, and the server agrees"
+
+      # Stage barriers.
+      - server.run_command: { command: "questlines block -5 4 0 set requirement stage" }
+      - server.run_command: { command: "questlines block -5 4 0 set stage questlines_test:world_gate" }
+      - server.run_command: { command: "questlines block -5 5 0 set requirement stage" }
+      - server.run_command: { command: "questlines block -5 5 0 set stage questlines_test:world_gate", save_as: stage_set }
+      - assert:
+          expr: 'stage_set.result == 1'
+          message: "The barrier can wait for a stage"
+      - server.wait_ticks: { ticks: 30 }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: stage_blocked }
+      - assert:
+          expr: 'stage_blocked.pos[0] > -3.8'
+          message: "Without the stage the barrier is solid again"
+      - server.run_command: { command: "questlines stage alice add questlines_test:world_gate" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: stage_passed }
+      - server.player.query: { name: "alice", save_as: stage_passed_server }
+      - assert:
+          expr: 'stage_passed.pos[0] < -5.5 && stage_passed_server.pos[0] < -5.5'
+          message: "With the stage alice walks through"
+
+      # The bypass permission: operators walk through any barrier.
+      - server.run_command: { command: "questlines stage alice remove questlines_test:world_gate" }
+      - server.run_command: { command: "op alice" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: bypass_client }
+      - server.player.query: { name: "alice", save_as: bypass_server }
+      - assert:
+          expr: 'bypass_client.pos[0] < -5.5 && bypass_server.pos[0] < -5.5'
+          message: "The questlines.barrier.bypass permission walks through without the stage"
+      - server.world.fill: { from: [-5, 4, 0], to: [-5, 5, 0], block: "minecraft:air" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+
+  - name: detector_emits_redstone_while_quest_completed
+    steps:
+      - server.run_command: { command: "op alice" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - server.world.clear_area: { from: [2, 4, -4], to: [5, 6, -2] }
+      - server.world.set_block: { pos: [3, 4, -3], block: "questlines:quest_detector" }
+      - server.world.set_block: { pos: [4, 4, -3], block: "minecraft:redstone_lamp" }
+      - server.run_command: { command: "questlines block 3 4 -3 owner alice" }
+      - server.run_command: { command: "questlines block 3 4 -3 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.world.get_block: { pos: [4, 4, -3], save_as: lamp_off }
+      - assert:
+          expr: 'lamp_off.properties.lit == "false"'
+          message: "No signal while the owner has not completed the quest"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:world_blocks/gatekeeper" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [4, 4, -3], save_as: lamp_on }
+          expr: 'lamp_on.properties.lit == "true"'
+      - server.world.get_block: { pos: [3, 4, -3], save_as: detector_on }
+      - assert:
+          expr: 'detector_on.properties.powered == "true"'
+          message: "The detector powers the lamp once the quest is completed"
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [4, 4, -3], save_as: lamp_reset }
+          expr: 'lamp_reset.properties.lit == "false"'
+      # Nearest player mode: only players within the radius count.
+      - server.run_command: { command: "questlines progress alice complete questlines_test:world_blocks/gatekeeper" }
+      - server.run_command: { command: "questlines block 3 4 -3 set target nearest" }
+      - server.run_command: { command: "questlines block 3 4 -3 set radius 2" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.world.get_block: { pos: [4, 4, -3], save_as: lamp_far }
+      - assert:
+          expr: 'lamp_far.properties.lit == "false"'
+          message: "Alice is outside the 2 block radius"
+      - server.player.teleport: { name: "alice", pos: [2.5, 4.0, -1.5], yaw: 180.0, pitch: 0.0 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [4, 4, -3], save_as: lamp_near }
+          expr: 'lamp_near.properties.lit == "true"'
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - server.world.clear_area: { from: [2, 4, -4], to: [5, 6, -2] }
+
+  - name: detector_trigger_mode_completes_custom_objective
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.world.clear_area: { from: [-4, 4, -6], to: [-1, 6, -4] }
+      - server.world.set_block: { pos: [-3, 4, -5], block: "questlines:quest_detector" }
+      - server.run_command: { command: "questlines block -3 4 -5 owner alice" }
+      - server.run_command: { command: "questlines block -3 4 -5 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.run_command: { command: "questlines block -3 4 -5 set mode trigger", save_as: no_custom }
+      - assert:
+          expr: 'no_custom.result == 0'
+          message: "Trigger mode needs a custom objective"
+      - server.run_command: { command: "questlines block -3 4 -5 set quest questlines_test:world_blocks/pressure_plate" }
+      - server.run_command: { command: "questlines block -3 4 -5 set objective pulse" }
+      - server.run_command: { command: "questlines block -3 4 -5 set mode trigger", save_as: trigger_set }
+      - assert:
+          expr: 'trigger_set.result == 1'
+          message: "Trigger mode with the custom objective is saved"
+      - server.wait_ticks: { ticks: 5 }
+      - server.world.get_block: { pos: [-3, 4, -5], save_as: trigger_state }
+      - assert:
+          expr: 'trigger_state.properties.trigger == "true"'
+          message: "The detector shows it is in trigger mode"
+      - server.world.set_block: { pos: [-2, 4, -5], block: "minecraft:redstone_block" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:world_blocks/pressure_plate", save_as: plate }
+          expr: 'contains(str(plate.output), "state=CLAIMED") || contains(str(plate.output), "state=COMPLETED")'
+      - server.run_command: { command: "questlines_test count alice questlines_test:world_blocks/pressure_plate pulse", save_as: pulse }
+      - assert:
+          expr: 'pulse.result == 2'
+          message: "One pulse completes the custom objective, whatever its count"
+      - server.world.get_block: { pos: [-3, 4, -5], save_as: held }
+      - assert:
+          expr: 'held.properties.triggered == "true" && held.properties.powered == "false"'
+          message: "In trigger mode the detector remembers the held input and emits nothing"
+      - server.world.set_block: { pos: [-2, 4, -5], block: "minecraft:air" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [-3, 4, -5], save_as: released }
+          expr: 'released.properties.triggered == "false"'
+      - server.world.clear_area: { from: [-4, 4, -6], to: [-1, 6, -4] }
+
+  - name: board_and_display_open_the_book
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "op alice" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.world.clear_area: { from: [-2, 4, 1], to: [2, 6, 3] }
+      - server.world.set_block: { pos: [0, 4, 2], block: "questlines:quest_board", properties: { facing: "north" } }
+      - server.world.set_block: { pos: [1, 4, 2], block: "questlines:quest_display", properties: { facing: "north" } }
+      - server.world.set_block: { pos: [-1, 4, 2], block: "questlines:quest_board", properties: { facing: "north" } }
+      - server.run_command: { command: "questlines block 0 4 2 set questline questlines_test:world_blocks" }
+      - server.run_command: { command: "questlines block 1 4 2 set quest questlines_test:world_blocks/shard_delivery" }
+      - server.run_command: { command: "questlines block -1 4 2 set mode daily", save_as: daily }
+      - assert:
+          expr: 'daily.result == 1'
+          message: "The second board lists the daily quests"
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, -0.5], yaw: 0.0, pitch: 10.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 10.0 }
+      - client.alice.wait_ticks: { ticks: 40 }
+      # Not a golden snapshot: saved for review of the board and display renderers.
+      - client.alice.screenshot: { name: "world_blocks_board_display" }
+      # Right-clicking the board opens the book at its questline.
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 35.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 35.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: board_screen }
+          expr: 'board_screen.open == true && contains(str(board_screen.class_name), "QuestBookScreen")'
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 5 }
+      # Right-clicking the display opens the book at its quest.
+      - server.player.teleport: { name: "alice", pos: [1.5, 4.0, 0.5], yaw: 0.0, pitch: 35.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 35.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: display_screen }
+          expr: 'display_screen.open == true && contains(str(display_screen.class_name), "QuestBookScreen")'
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 5 }
+      # Sneak-using the quest book on a block opens its settings for editors.
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_book" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.key: { key: "key.keyboard.left.shift", action: "press" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: config_screen }
+          expr: 'config_screen.open == true && contains(str(config_screen.class_name), "WorldBlockConfigScreen")'
+      - client.alice.input.key: { key: "key.keyboard.left.shift", action: "release" }
+      - client.alice.screen.close: {}
+      - server.player.clear_inventory: { name: "alice" }
+      - server.world.clear_area: { from: [-2, 4, 1], to: [2, 6, 3] }
+
+  # Last: it turns blocks off in questlines-server.yaml and restarts the server.
+  - name: disabled_blocks_stay_in_the_world
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "op alice" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:world_blocks/gatekeeper" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+      - server.world.fill: { from: [-5, 4, 0], to: [-5, 5, 0], block: "questlines:quest_barrier" }
+      - server.run_command: { command: "questlines block -5 4 0 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.run_command: { command: "questlines block -5 5 0 set quest questlines_test:world_blocks/gatekeeper" }
+      - server.world.set_block: { pos: [5, 4, 5], block: "questlines:submission_station" }
+      - server.run_command: { command: "questlines block 5 4 5 owner alice" }
+      - server.world.set_block: { pos: [3, 4, -3], block: "questlines:quest_detector" }
+      - server.world.set_block: { pos: [4, 4, -3], block: "minecraft:redstone_lamp" }
+      - server.run_command: { command: "questlines block 3 4 -3 owner alice" }
+      - server.run_command: { command: "questlines block 3 4 -3 set quest questlines_test:world_blocks/gatekeeper" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [4, 4, -3], save_as: lamp_before }
+          expr: 'lamp_before.properties.lit == "true"'
+      - fs.write:
+          path: "config/questlines/questlines-server.yaml"
+          content: |
+            blocks:
+              submission_station: false
+              quest_barrier: false
+              quest_detector: false
+      - server.run_command: { command: "deop alice" }
+      - client.alice.disconnect: {}
+      - server.restart: {}
+      - client.alice.connect: {}
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - server.world.get_block: { pos: [-5, 4, 0], save_as: barrier }
+      - server.run_command: { command: "questlines block -5 4 0 info", save_as: barrier_info }
+      - assert:
+          expr: 'problems.result == 0 && barrier.block == "questlines:quest_barrier" && contains(str(barrier_info.output), "enabled=false") && contains(str(barrier_info.output), "quest=questlines_test:world_blocks/gatekeeper")'
+          message: "Disabled blocks load with the world and keep their settings"
+      # A disabled barrier fails closed, even with the quest done.
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [-2.5, 4.0, 0.5], yaw: 90.0, pitch: 0.0 }
+      - client.alice.input.look: { yaw: 90.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.input.move: { forward: true, ticks: 20 }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.player.query: { save_as: disabled_client }
+      - server.player.query: { name: "alice", save_as: disabled_server }
+      - assert:
+          expr: 'disabled_client.pos[0] > -3.8 && disabled_server.pos[0] > -3.8'
+          message: "A disabled barrier is solid for players without the bypass permission"
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      # A disabled detector emits nothing.
+      - server.wait_ticks: { ticks: 20 }
+      - server.world.get_block: { pos: [4, 4, -3], save_as: lamp_disabled }
+      - assert:
+          expr: 'lamp_disabled.properties.lit == "false"'
+          message: "A disabled detector emits no signal"
+      # A disabled station takes nothing, so hoppers keep their items.
+      - server.world.set_block: { pos: [5, 5, 5], block: "minecraft:hopper", properties: { facing: "down" } }
+      - server.run_command: { command: "item replace block 5 5 5 container.0 with minecraft:amethyst_shard 20" }
+      - server.wait_ticks: { ticks: 60 }
+      - server.run_command: { command: "execute if items block 5 5 5 container.* minecraft:amethyst_shard", save_as: kept }
+      - server.run_command: { command: "questlines_test pipe_fluid 5 4 5 minecraft:water 1000", save_as: disabled_water }
+      - assert:
+          expr: 'kept.result == 20 && disabled_water.result == 0'
+          message: "A disabled station accepts no items or fluid"
+      - server.run_command: { command: "recipe give alice questlines:submission_station", save_as: recipe }
+      - assert:
+          expr: '!recipe.success || recipe.result == 0'
+          message: "The station recipe is removed while the station is disabled"
+      # Disabled blocks cannot be placed.
+      - server.run_command: { command: "item replace entity alice weapon.mainhand with questlines:quest_detector" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 45.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 45.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - server.wait_ticks: { ticks: 10 }
+      - server.world.get_block: { pos: [0, 4, 2], save_as: not_placed }
+      - server.player.query: { name: "alice", save_as: still_holding }
+      - assert:
+          expr: 'not_placed.block == "minecraft:air" && contains(str(still_holding.inventory), "quest_detector")'
+          message: "A disabled block is not placed and stays in the hand"

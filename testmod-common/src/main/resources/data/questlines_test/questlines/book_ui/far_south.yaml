@@ -1,0 +1,7 @@
+title: Deep South
+position: [3, 12]
+icon: minecraft:recovery_compass
+requires: [tag_icons]
+objectives:
+  - id: done
+    type: checkmark

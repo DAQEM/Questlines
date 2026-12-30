@@ -1,0 +1,15 @@
+{
+  "title": "Community Goal",
+  "subtitle": "A server quest",
+  "description": "The whole server works on this together. Everyone online gets the reward when it is done.",
+  "icon": "minecraft:bell",
+  "position": [16, 7],
+  "scope": "server",
+  "claim": "auto",
+  "objectives": [
+    { "id": "stone", "type": "custom", "count": 4, "title": "Server-wide contributions" }
+  ],
+  "rewards": [
+    { "type": "item", "item": "minecraft:bread" }
+  ]
+}

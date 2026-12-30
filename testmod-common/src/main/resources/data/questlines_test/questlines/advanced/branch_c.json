@@ -1,0 +1,9 @@
+{
+  "title": "Branch C",
+  "position": [0, 4],
+  "icon": "minecraft:green_wool",
+  "objectives": [
+    { "id": "sticks", "type": "submit_item", "item": "minecraft:stick", "count": 2 },
+    { "id": "confirm", "type": "checkmark" }
+  ]
+}

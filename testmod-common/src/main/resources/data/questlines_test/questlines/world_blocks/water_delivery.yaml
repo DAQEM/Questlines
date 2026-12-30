@@ -1,0 +1,18 @@
+title: Water Works
+description: |-
+  Pipe water and lava into a Submission Station, or hand in filled buckets from the book.
+  Fluid amounts are in millibuckets: 1000 is one bucket.
+icon: minecraft:water_bucket
+position: [2, 0]
+objectives:
+  - id: water
+    type: submit_fluid
+    fluid: minecraft:water
+    buckets: 2
+  - id: lava
+    type: submit_fluid
+    fluid: "#minecraft:lava"
+    amount: 500
+rewards:
+  - type: xp
+    amount: 10

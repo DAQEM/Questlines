@@ -1,0 +1,8 @@
+{
+  "title": "Starter Crate",
+  "icon": "minecraft:chest",
+  "rewards": [
+    { "weight": 3, "type": "item", "item": "minecraft:bread", "count": 4 },
+    { "weight": 1, "type": "item", "item": "minecraft:golden_apple" }
+  ]
+}

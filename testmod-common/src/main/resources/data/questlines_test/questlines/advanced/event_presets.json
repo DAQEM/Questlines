@@ -1,0 +1,17 @@
+{
+  "title": "Field Tests",
+  "description": "Try out combat, potions, advancements, throwing and travel.",
+  "position": [8, 0],
+  "icon": "minecraft:leather_boots",
+  "objectives": [
+    { "id": "hurt", "type": "hurt_entity", "entity": "minecraft:zombie", "count": 1 },
+    { "id": "effect", "type": "add_effect", "effect": "minecraft:speed", "count": 1 },
+    { "id": "advancement", "type": "earn_advancement", "advancement": "minecraft:story/root", "count": 1 },
+    { "id": "throw", "type": "throw_item", "item": "minecraft:snowball", "count": 1 },
+    { "id": "walk", "type": "travel", "mode": "walk", "distance": 3 },
+    { "id": "grind", "type": "grind", "item": "minecraft:stone_sword", "optional": true },
+    { "id": "anvil", "type": "use_anvil", "item": "minecraft:iron_sword", "optional": true },
+    { "id": "nether", "type": "change_dimension", "dimension": "minecraft:the_nether", "optional": true },
+    { "id": "die", "type": "die", "optional": true }
+  ]
+}

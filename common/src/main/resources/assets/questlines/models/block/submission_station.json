@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "bottom": "questlines:block/submission_station_bottom",
+    "side": "questlines:block/submission_station_side",
+    "top": "questlines:block/submission_station_top"
+  }
+}

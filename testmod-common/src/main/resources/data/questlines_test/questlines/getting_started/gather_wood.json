@@ -1,0 +1,12 @@
+{
+  "title": "Gather Wood",
+  "description": "Every adventure starts with a tree.\nBreak any kind of log.",
+  "position": [2, 0],
+  "requires": "welcome",
+  "objectives": [
+    { "id": "logs", "type": "break_block", "block": "#minecraft:logs", "count": 3, "icon": "minecraft:oak_log" }
+  ],
+  "rewards": [
+    { "type": "item", "item": { "id": "minecraft:apple", "count": 2 } }
+  ]
+}

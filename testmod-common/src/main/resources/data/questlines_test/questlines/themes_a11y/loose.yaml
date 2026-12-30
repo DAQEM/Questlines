@@ -1,0 +1,7 @@
+title: On Its Own
+description: Not joined to anything; the arrow keys still reach it as the nearest quest in that direction.
+position: [3, 3]
+icon: minecraft:spyglass
+objectives:
+  - id: done
+    type: checkmark

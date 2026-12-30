@@ -1,0 +1,8 @@
+title: Down Below
+description: Below the first quest, joined by a line.
+position: [0, 3]
+icon: minecraft:ladder
+requires: [hub]
+objectives:
+  - id: done
+    type: checkmark

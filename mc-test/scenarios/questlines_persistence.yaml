@@ -1,0 +1,89 @@
+name: questlines_persistence
+description: Quest progress, completion and claim state survive a server restart.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-4, 3, -4], to: [4, 3, 4], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-4, 4, -4], to: [4, 7, 4] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: progress_survives_restart
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      # welcome: claimed (auto). stone_age: completed but not claimed (manual). tribute: 10 of 16 handed in.
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/stone_age" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 10 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/tribute offering", save_as: submitted }
+      - assert:
+          expr: 'submitted.result == 10'
+          message: "10 cobblestone handed in before the restart"
+      - client.alice.disconnect: {}
+      - server.restart: {}
+      - client.alice.connect: {}
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.result == 0'
+          message: "The book reloads cleanly after the restart"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/stone_age", save_as: stone }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/tribute", save_as: tribute }
+      - server.run_command: { command: "questlines_test count alice questlines_test:getting_started/tribute offering", save_as: offering }
+      - assert:
+          expr: 'contains(str(welcome.output), "state=CLAIMED")'
+          message: "Claimed state persists"
+      - assert:
+          expr: 'contains(str(stone.output), "state=COMPLETED")'
+          message: "Completed-but-unclaimed state persists"
+      - assert:
+          expr: 'contains(str(tribute.output), "state=ACTIVE") && offering.result == 10'
+          message: "Objective progress persists"
+      # The persisted unclaimed rewards can still be claimed exactly once.
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/stone_age", save_as: claim }
+      - server.run_command: { command: "clear alice minecraft:stone_pickaxe 0", save_as: pickaxe }
+      - assert:
+          expr: 'contains(str(claim.output), "state=CLAIMED") && pickaxe.result == 1'
+          message: "Claiming after the restart grants the reward"
+
+  - name: progress_lives_only_in_world_data
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.run_command: { command: "questlines_test storage has alice", save_as: stored }
+      - assert:
+          expr: 'stored.result == 1'
+          message: "Progress is kept in world data"
+      # A kick saves and removes the player on the server at once; a client-side disconnect is only noticed later.
+      - server.run_command: { command: "kick alice" }
+      # The server must have saved and removed the player before the record is dropped.
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "execute if entity @a[name=alice]", save_as: online }
+          expr: 'online.result == 0'
+      - server.run_command: { command: "questlines_test storage drop alice", save_as: dropped }
+      - server.run_command: { command: "questlines_test storage has alice", save_as: gone }
+      - assert:
+          expr: 'dropped.result == 1 && gone.result == 0'
+          message: "The world record of the offline player is removed"
+      - client.alice.disconnect: {}
+      - client.alice.connect: {}
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome }
+      - assert:
+          expr: '!contains(str(welcome.output), "state=CLAIMED")'
+          message: "The player file holds no copy of the progress, so the player starts fresh"

@@ -1,0 +1,9 @@
+title: Pressure Plate
+description: A Quest Detector in trigger mode completes the custom objective on one redstone pulse, whatever its count.
+icon: minecraft:stone_pressure_plate
+position: [2, 2]
+objectives:
+  - id: pulse
+    type: custom
+    count: 2
+    title: Step on the plate

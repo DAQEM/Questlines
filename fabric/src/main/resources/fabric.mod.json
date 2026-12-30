@@ -1,37 +1,46 @@
 {
   "schemaVersion": 1,
-  "id": "questlines",
+  "id": "${mod_id}",
   "version": "${version}",
-  "name": "Questlines",
-  "description": "Adds data-driven quest lines to the game.",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
   "authors": [
-    "DAQEM"
+    "${mod_author}"
   ],
   "contact": {
-    "homepage": "https://daqem.com/",
-    "sources": "https://github.com/DAQEM/Questlines"
+    "homepage": "${mod_website}",
+    "sources": "${mod_repository}"
   },
-  "license": "Apache-2.0",
-  "icon": "assets/questlines/icon.png",
+  "license": "${mod_license}",
+  
   "environment": "*",
   "entrypoints": {
     "main": [
       "com.daqem.questlines.fabric.QuestlinesFabric"
     ],
     "client": [
-      "com.daqem.questlines.fabric.QuestlinesFabricClient"
+      "com.daqem.questlines.fabric.client.QuestlinesFabricClient"
     ]
   },
   "mixins": [
-    "questlines.mixins.json",
     "questlines-common.mixins.json"
   ],
   "depends": {
-    "fabric": "*",
+    "fabric-api": ">=${fabric_version}",
     "minecraft": ">=${minecraft_version}",
-    "architectury": ">=${architectury_version}",
-    "supermartijn642configlib": ">=${config_library_version}",
+    "knot": ">=${knot_version}",
+    "yamlconfig": ">=${yamlconfig_version}",
     "arc": ">=${arc_version}",
-    "uilib": ">=${ui_library_version}"
+    "uilib": ">=${uilib_version}"
+  },
+  "suggests": {
+    "itemrestrictions": ">=${itemrestrictions_version}",
+    "jobsplus": ">=${jobsplus_version}",
+    "placeholder-api": ">=${placeholder_api_version}"
+  },
+  "breaks": {
+    "itemrestrictions": "<${itemrestrictions_version}",
+    "jobsplus": "<${jobsplus_version}",
+    "placeholder-api": "<${placeholder_api_version}"
   }
 }

@@ -1,0 +1,8 @@
+title: Follow the Line
+description: Right from the first quest, along the dependency line.
+position: [3, 0]
+icon: minecraft:string
+requires: [hub]
+objectives:
+  - id: done
+    type: checkmark

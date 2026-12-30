@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "powered=false,trigger=false,triggered=false": {
+      "model": "questlines:block/quest_detector"
+    },
+    "powered=false,trigger=false,triggered=true": {
+      "model": "questlines:block/quest_detector"
+    },
+    "powered=true,trigger=false,triggered=false": {
+      "model": "questlines:block/quest_detector_on"
+    },
+    "powered=true,trigger=false,triggered=true": {
+      "model": "questlines:block/quest_detector_on"
+    },
+    "powered=false,trigger=true,triggered=false": {
+      "model": "questlines:block/quest_detector_trigger"
+    },
+    "powered=false,trigger=true,triggered=true": {
+      "model": "questlines:block/quest_detector_trigger"
+    },
+    "powered=true,trigger=true,triggered=false": {
+      "model": "questlines:block/quest_detector_trigger_on"
+    },
+    "powered=true,trigger=true,triggered=true": {
+      "model": "questlines:block/quest_detector_trigger_on"
+    }
+  }
+}

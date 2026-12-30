@@ -1,0 +1,19 @@
+title: Treasure Map
+description: The map only shows the next step once you finish the first one.
+position: [0, 2]
+# Only the first objective is shown; the others and the rewards show as ??? until one objective is done.
+reveal_after_objectives: 1
+claim: manual
+objectives:
+  - id: map
+    type: checkmark
+    title: Study the old map
+  - id: dig
+    type: checkmark
+    title: Dig below the dead tree
+  - id: chest
+    type: checkmark
+    title: Open the buried chest
+rewards:
+  - type: item
+    item: minecraft:diamond

@@ -1,0 +1,10 @@
+# Phase 3 showcase: team merge policies, leaderboards, contributor rewards, cron schedules, fail_on Arc actions,
+# team stages and reward crates.
+title: Teams and Time
+description: Shared progress, schedules and crates.
+icon: minecraft:clock
+order: 3
+category: showcase
+defaults:
+  shape: circle
+  visibility: always

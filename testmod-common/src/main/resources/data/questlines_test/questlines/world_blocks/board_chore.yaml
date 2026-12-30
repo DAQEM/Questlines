@@ -1,0 +1,8 @@
+title: Board Chore
+description: A daily quest, listed by a Quest Board in daily mode.
+icon: minecraft:clock
+position: [4, 1]
+repeat: daily
+objectives:
+  - id: done
+    type: checkmark

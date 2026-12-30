@@ -1,0 +1,7 @@
+title: Sealed Door
+description: Nobody opens this door; the key quest unlocks the vault behind it instead.
+position: [0, 0]
+objectives:
+  - id: open
+    type: checkmark
+    title: Open the sealed door
