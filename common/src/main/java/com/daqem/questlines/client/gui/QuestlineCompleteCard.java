@@ -19,6 +19,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.ARGB;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import org.jetbrains.annotations.Nullable;
 
@@ -137,8 +138,8 @@ public final class QuestlineCompleteCard {
 
         int fade = Math.max(4, Math.round(alpha * 255));
         Component header = Component.translatable("questlines.card.questline_complete").withStyle(ChatFormatting.BOLD);
-        graphics.centeredText(font, header, cx, y0 + 46, ARGB.color(fade, Theme.color(ThemeColor.GOLD_DARK)));
-        graphics.centeredText(font, GuiUtil.ellipsize(font, line.title(), WIDTH - 24), cx, y0 + 58, ARGB.color(fade, Theme.color(ThemeColor.TEXT_DARK)));
+        centered(graphics, font, header.getVisualOrderText(), cx, y0 + 46, ARGB.color(fade, Theme.color(ThemeColor.GOLD_DARK)));
+        centered(graphics, font, GuiUtil.ellipsize(font, line.title(), WIDTH - 24), cx, y0 + 58, ARGB.color(fade, Theme.color(ThemeColor.TEXT_DARK)));
         // "All N quests done" counts only the quests the questline needs: optional ones are left out, and a questline
         // of only optional quests (complete after any one of them) gets no count at all.
         int required = QuestlineCompletion.requiredQuests(ClientQuestData.questsIn(line.id()), ClientQuestData::state);
@@ -146,7 +147,12 @@ public final class QuestlineCompleteCard {
                 ? Component.translatable("questlines.card.dismiss")
                 : required > 0 ? Component.translatable("questlines.card.quests_done", required) : null;
         if (detail != null) {
-            graphics.centeredText(font, detail, cx, y0 + 72, ARGB.color(fade, Theme.color(ThemeColor.TEXT_MUTED)));
+            centered(graphics, font, detail.getVisualOrderText(), cx, y0 + 72, ARGB.color(fade, Theme.color(ThemeColor.TEXT_MUTED)));
         }
+    }
+
+    /** Text centered on {@code cx}, without the drop shadow that {@code centeredText} adds: the card is paper, like the book. */
+    private static void centered(GuiGraphicsExtractor graphics, Font font, FormattedCharSequence text, int cx, int y, int color) {
+        graphics.text(font, text, cx - font.width(text) / 2, y, color, false);
     }
 }
