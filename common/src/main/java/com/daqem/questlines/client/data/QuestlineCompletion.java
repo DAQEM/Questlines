@@ -1,11 +1,14 @@
 package com.daqem.questlines.client.data;
 
+import com.daqem.questlines.network.view.QuestView;
+import com.daqem.questlines.progress.QuestState;
 import net.minecraft.resources.Identifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * Notices questlines turning complete while the player is online, so the client can celebrate them. Questlines seen
@@ -30,5 +33,20 @@ public final class QuestlineCompletion {
         }
         known.keySet().retainAll(current.keySet());
         return completed;
+    }
+
+    /**
+     * The quests a questline needs to be complete, as the server counts them in
+     * {@code QuestStates.isQuestlineCompleted}: optional quests and quests excluded by an exclusive group don't count.
+     * Zero for a questline of only optional quests, which is complete once any of them is.
+     */
+    public static int requiredQuests(List<QuestView> quests, Function<Identifier, QuestState> state) {
+        int required = 0;
+        for (QuestView quest : quests) {
+            if (!quest.optional() && state.apply(quest.id()) != QuestState.EXCLUDED) {
+                required++;
+            }
+        }
+        return required;
     }
 }

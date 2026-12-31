@@ -1,5 +1,8 @@
 package com.daqem.questlines.client.data;
 
+import com.daqem.questlines.network.view.QuestView;
+import com.daqem.questlines.progress.QuestState;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +37,25 @@ class QuestlineCompletionTest {
         completion.update(Map.of());
         // After leaving and joining another world the first sync is a baseline again.
         assertEquals(List.of(), completion.update(Map.of(LINE_A, true)));
+    }
+
+    private static QuestView quest(String path, boolean optional) {
+        return QuestView.builder(Identifier.fromNamespaceAndPath("test", path), LINE_A, Component.literal(path))
+                .optional(optional).build();
+    }
+
+    @Test
+    void requiredQuestsLeaveOutOptionalAndExcludedQuests() {
+        List<QuestView> quests = List.of(quest("a", false), quest("b", false), quest("c", true), quest("d", false));
+        Identifier excluded = Identifier.fromNamespaceAndPath("test", "d");
+        assertEquals(2, QuestlineCompletion.requiredQuests(quests,
+                id -> id.equals(excluded) ? QuestState.EXCLUDED : QuestState.CLAIMED));
+    }
+
+    @Test
+    void onlyOptionalQuestsNeedNone() {
+        // Complete after any one of them, so the card shows no "All N quests done".
+        List<QuestView> quests = List.of(quest("a", true), quest("b", true), quest("c", true));
+        assertEquals(0, QuestlineCompletion.requiredQuests(quests, id -> QuestState.CLAIMED));
     }
 }

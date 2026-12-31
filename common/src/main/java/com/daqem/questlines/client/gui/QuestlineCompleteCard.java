@@ -6,8 +6,8 @@ import com.daqem.questlines.client.gui.theme.ThemeManager;
 import com.daqem.questlines.client.gui.theme.ThemeSprite;
 
 import com.daqem.questlines.client.data.ClientQuestData;
+import com.daqem.questlines.client.data.QuestlineCompletion;
 import com.daqem.questlines.client.gui.book.QuestBookScreen;
-import com.daqem.questlines.network.view.QuestView;
 import com.daqem.questlines.network.view.QuestlineView;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
@@ -24,7 +24,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
-import java.util.List;
 
 /**
  * The big "questline complete" card in the middle of the screen. Drawn as a HUD layer in game and by the quest book
@@ -140,10 +139,14 @@ public final class QuestlineCompleteCard {
         Component header = Component.translatable("questlines.card.questline_complete").withStyle(ChatFormatting.BOLD);
         graphics.centeredText(font, header, cx, y0 + 46, ARGB.color(fade, Theme.color(ThemeColor.GOLD_DARK)));
         graphics.centeredText(font, GuiUtil.ellipsize(font, line.title(), WIDTH - 24), cx, y0 + 58, ARGB.color(fade, Theme.color(ThemeColor.TEXT_DARK)));
-        List<QuestView> quests = ClientQuestData.questsIn(line.id());
+        // "All N quests done" counts only the quests the questline needs: optional ones are left out, and a questline
+        // of only optional quests (complete after any one of them) gets no count at all.
+        int required = QuestlineCompletion.requiredQuests(ClientQuestData.questsIn(line.id()), ClientQuestData::state);
         Component detail = inBook
                 ? Component.translatable("questlines.card.dismiss")
-                : Component.translatable("questlines.card.quests_done", quests.size());
-        graphics.centeredText(font, detail, cx, y0 + 72, ARGB.color(fade, Theme.color(ThemeColor.TEXT_MUTED)));
+                : required > 0 ? Component.translatable("questlines.card.quests_done", required) : null;
+        if (detail != null) {
+            graphics.centeredText(font, detail, cx, y0 + 72, ARGB.color(fade, Theme.color(ThemeColor.TEXT_MUTED)));
+        }
     }
 }

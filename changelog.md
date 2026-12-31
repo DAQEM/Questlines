@@ -62,6 +62,7 @@
 - Admin view: `/questlines admin <name|uuid>` works for offline players and shows the team their team quests are linked to, and whether it changed while they were offline. `/questlines party remove` works for offline players.
 - Quest stats: a re-completion after an admin reset counts as a completion, but not as a new player or a new time sample.
 - Fixed: opening your last reward crate could delete the rewards that landed in your hand.
+- Fixed: the "Questline Complete" card counted optional quests in "All N quests done", so a questline of only optional quests, complete after its first quest, claimed every quest was done. It now counts only the quests the questline needs, and leaves the count out when none are required.
 - Fluid objectives show progress in buckets or mB ("1.5 / 4 B"); handing in from the book pours tanks partially, never empties a bucket it would waste, and says why when nothing was taken.
 - Translated descriptions and completion texts keep Markdown and `---` page breaks; `/questlines export lang` and the FTB importer write them as Markdown.
 - Reward titles are translatable (`quest.<id>.reward.<i>.title`, `reward_table.<id>.entry.<i>.title`) and exported by `/questlines export lang`.
