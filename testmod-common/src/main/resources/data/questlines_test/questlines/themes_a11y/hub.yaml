@@ -1,0 +1,11 @@
+title: Pick a Look
+subtitle: Press T in the book to change the theme
+description: |
+  This questline asks for the **Dark** theme and a tiled background. Your own choice in the theme menu wins.
+  Use the arrow keys to move between quests and Enter to open one.
+position: [0, 0]
+icon: minecraft:painting
+objectives:
+  - id: done
+    type: checkmark
+    title: Look around

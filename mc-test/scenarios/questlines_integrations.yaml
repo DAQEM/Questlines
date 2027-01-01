@@ -1,0 +1,357 @@
+name: questlines_integrations
+description: >
+  Integrations and admin tooling: the questlines:unlock_quest Arc reward, permission nodes with operator fallback
+  (single nodes are decided through fabric-permissions-api on Fabric), Text Placeholder API placeholders, the book and
+  translations reaching clients through Knot's DATA_SYNC after /reload, ArcLib action traces in /questlines debug,
+  the "Quest rewards" recipe viewer category, and the admin screen with its lock and reward freeze switches. The test
+  mod writes what the open book shows to questlines_test/book_state.json in the client directory.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.clear_inventory: { name: "alice" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.run_command: { command: "questlines progress bob reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: integrations_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book, including the integrations questline, loads without problems"
+
+  - name: arc_unlock_quest_reward_unlocks_the_vault
+    steps:
+      - server.run_command: { command: "questlines progress alice reset questlines_test:integrations" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:integrations/vault", save_as: before }
+      - assert:
+          expr: 'contains(str(before.output), "state=LOCKED")'
+          message: "The vault waits for the sealed door"
+      # The key's only reward is the questlines:unlock_quest Arc reward; it is claimed automatically.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:integrations/key forge" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:integrations/vault", save_as: after }
+          expr: 'contains(str(after.output), "state=ACTIVE")'
+      - server.run_command: { command: "questlines_test state alice questlines_test:integrations/sealed", save_as: sealed }
+      - assert:
+          expr: 'contains(str(sealed.output), "state=ACTIVE")'
+          message: "Only the vault was unlocked; the sealed door is untouched"
+      - server.run_command: { command: "questlines export schema", save_as: schema }
+      - assert:
+          expr: 'schema.success'
+          message: "The schema export includes the Arc reward's declared fields"
+
+  - name: permission_nodes_fall_back_to_operator_levels
+    steps:
+      - server.run_command: { command: "deop alice" }
+      - server.wait_ticks: { ticks: 2 }
+      # Player nodes have no operator requirement.
+      - server.run_command: { command: "questlines open", as_player: "alice", save_as: open }
+      - server.run_command: { command: "questlines party create", as_player: "alice", save_as: party }
+      - server.run_command: { command: "questlines party leave", as_player: "alice", save_as: left }
+      - assert:
+          expr: 'open.success && party.success && left.success'
+          message: "Opening the book and managing one's own party need no operator level"
+      # Admin nodes fall back to operator level 2 (the editor and backups to level 4).
+      - server.run_command: { command: "questlines progress alice get all", as_player: "alice", save_as: progress }
+      - server.run_command: { command: "questlines reload", as_player: "alice", save_as: reload }
+      - server.run_command: { command: "questlines party remove alice", as_player: "alice", save_as: remove }
+      - server.run_command: { command: "questlines debug objective alice questlines_test:integrations/key", as_player: "alice", save_as: debug }
+      - server.run_command: { command: "questlines lock alice all on", as_player: "alice", save_as: lock }
+      - server.run_command: { command: "questlines admin alice", as_player: "alice", save_as: admin }
+      - assert:
+          expr: '!progress.success && !reload.success && !remove.success && !debug.success && !lock.success && !admin.success'
+          message: "Admin commands are refused without operator level or their node"
+      # A permission mod can grant a single node (Fabric: the test mod answers fabric-permissions-api checks).
+      - server.run_command: { command: "questlines_test permission alice questlines.command.progress allow", save_as: hook }
+      - server.run_command: { command: "questlines progress alice get all", as_player: "alice", save_as: granted }
+      - server.run_command: { command: "questlines reload", as_player: "alice", save_as: still_denied }
+      - assert:
+          expr: 'hook.result == 0 || (granted.success && !still_denied.success)'
+          message: "Granting questlines.command.progress allows only the progress command"
+      - server.run_command: { command: "questlines_test permission alice questlines.command.progress clear" }
+      - server.run_command: { command: "op alice" }
+      - server.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "questlines_test permission alice questlines.command.debug deny", save_as: deny_hook }
+      - server.run_command: { command: "questlines debug objective alice questlines_test:integrations/key", as_player: "alice", save_as: denied }
+      - server.run_command: { command: "questlines progress alice get all", as_player: "alice", save_as: op_progress }
+      - assert:
+          expr: 'op_progress.success && (deny_hook.result == 0 || !denied.success)'
+          message: "Operators keep admin commands, and denying a node takes just that command away"
+      - server.run_command: { command: "questlines_test permission alice questlines.command.debug clear" }
+
+  - name: placeholders_report_quest_progress
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:completed", save_as: none_done }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:total", save_as: total }
+      - assert:
+          expr: 'contains(str(none_done.output), "value=0") && contains(str(total.output), "value=77")'
+          message: "%questlines:completed% and %questlines:total% count the player's and the book's quests"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:integrations/key forge" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:integrations/sealed open" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test placeholder alice questlines:questline_percent questlines_test:integrations", save_as: line_percent }
+          expr: 'contains(str(line_percent.output), "value=50")'
+      - server.run_command: { command: "questlines_test placeholder alice questlines:questline_completed questlines_test:integrations", save_as: line_done }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:questline_percent nosuch:line", save_as: unknown_line }
+      - assert:
+          expr: 'contains(str(line_done.output), "value=2") && contains(str(unknown_line.output), "invalid=")'
+          message: "Questline placeholders take the questline id as argument"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:integrations/vault loot" }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:claimable", save_as: claimable }
+      - assert:
+          expr: 'contains(str(claimable.output), "value=1")'
+          message: "The vault (manual claim) waits to be claimed"
+      # Which started quest is tracked without a pin depends on book order; the unit tests cover the choice.
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 2 }
+      - server.wait_ticks: { ticks: 10 }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:tracked", save_as: tracked }
+      - server.run_command: { command: "questlines_test placeholder alice questlines:tracked_progress", save_as: tracked_progress }
+      - assert:
+          expr: 'tracked.result == 1 && tracked_progress.result == 1 && tracked_progress.output[0] matches "value=[0-9]+/[0-9]+"'
+          message: "%questlines:tracked% and %questlines:tracked_progress% resolve for a player with a started quest"
+      - server.player.clear_inventory: { name: "alice" }
+
+  - name: reload_sends_the_new_book_through_data_sync
+    steps:
+      - server.run_command: { command: "questlines_test book", save_as: book_before }
+      - client.alice.screen.close: {}
+      - fs.write:
+          path: "config/questlines/book/questlines_test/integrations/reload_probe.yaml"
+          content: |
+            title: Reload Probe
+            position: [4, 0]
+            objectives:
+              - id: done
+                type: checkmark
+            rewards:
+              - type: xp
+                amount: 1
+      # A real /reload, like an admin types it.
+      - server.run_command: { command: "reload", save_as: reload }
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test book", save_as: book }
+          expr: 'book.result == book_before.result + 1 && contains(str(book.output), "problems=0")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:integrations/reload_probe" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: probe }
+          expr: 'contains(probe.content, ";open=true;") && contains(probe.content, ";selected=questlines_test:integrations/reload_probe;")'
+      - client.alice.screen.close: {}
+      # Arc rebuilt alice's action holders at the end of the reload; Questlines re-added its objective holder after it.
+      - server.run_command: { command: "questlines progress alice reset questlines_test:advanced/arc_bridge" }
+      - server.run_command: { command: "questlines debug objective alice questlines_test:advanced/arc_bridge", save_as: debug }
+      - assert:
+          expr: 'contains(str(debug.output), "any_quest") && contains(str(debug.output), "subscribed=true")'
+          message: "Arc event objectives still listen after /reload"
+      - fs.write: { path: "config/questlines/book/questlines_test/integrations/reload_probe.yaml", content: "disabled: true\n" }
+      - server.run_command: { command: "reload" }
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test book", save_as: restored }
+          expr: 'restored.result == book_before.result && contains(str(restored.output), "problems=0")'
+
+  - name: debug_objective_shows_arc_action_traces
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      # The first debug run starts a trace of the unfinished Arc objective.
+      - server.run_command: { command: "questlines debug objective alice questlines_test:advanced/arc_bridge", save_as: first }
+      - assert:
+          expr: 'contains(str(first.output), "trace: 0 event(s), 0 fired")'
+          message: "Debugging an Arc objective starts tracing it"
+      # Completing any quest fires questlines:on_quest_complete, which advances arc_bridge's any_quest objective.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:integrations/sealed open" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines debug objective alice questlines_test:advanced/arc_bridge", save_as: second }
+      - assert:
+          expr: 'contains(str(second.output), "trace: 1 event(s), 1 fired") && contains(str(second.output), "fired")'
+          message: "The next debug run reports the traced event and that it fired"
+      - server.run_command: { command: "questlines debug trace alice questlines_test:advanced/arc_bridge 5", save_as: trace }
+      - server.run_command: { command: "questlines debug trace alice questlines_test:integrations/key", save_as: no_arc }
+      - assert:
+          expr: 'trace.result == 1 && no_arc.result == 0'
+          message: "/questlines debug trace traces a quest's Arc objectives and refuses quests without any"
+
+  - name: admin_view_shows_another_players_book_read_only
+    steps:
+      - server.run_command: { command: "questlines progress alice reset questlines_test:integrations" }
+      - server.run_command: { command: "questlines progress bob reset questlines_test:integrations" }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/key forge" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state bob questlines_test:integrations/vault", save_as: bob_vault }
+          expr: 'contains(str(bob_vault.output), "state=ACTIVE")'
+      # Alice (an operator) opens bob's book on the vault: the view comes from the server, with bob's progress.
+      - server.run_command: { command: "questlines admin bob questlines_test:integrations/vault", as_player: "alice", save_as: opened }
+      - assert:
+          expr: 'opened.success && opened.result == 1'
+          message: "/questlines admin opens another player's book"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: viewed }
+          expr: 'contains(viewed.content, ";admin=bob;") && contains(viewed.content, ";selected=questlines_test:integrations/vault;") && contains(viewed.content, ";selectedState=ACTIVE;")'
+      - client.alice.screenshot: { name: "integrations_admin_view" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:integrations/vault", save_as: own }
+      - assert:
+          expr: 'contains(str(own.output), "state=LOCKED")'
+          message: "Alice's own progress is untouched by viewing bob's"
+      # Bob progresses while alice watches; the open view follows within a second.
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/sealed open" }
+      - server.wait_ticks: { ticks: 30 }
+      - server.run_command: { command: "questlines open questlines_test:integrations/sealed", as_player: "alice" }
+      - wait_until:
+          timeout_ticks: 80
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: followed }
+          expr: 'contains(followed.content, ";admin=bob;") && contains(followed.content, ";selected=questlines_test:integrations/sealed;") && !contains(followed.content, ";selectedState=ACTIVE;")'
+      - client.alice.screen.close: {}
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test admin alice status", save_as: closed }
+      - assert:
+          expr: 'closed.result == 0'
+          message: "Closing the book ends the admin view on the server"
+      - server.run_command: { command: "questlines open questlines_test:integrations/vault", as_player: "alice" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: back }
+          expr: 'contains(back.content, ";admin=none;") && contains(back.content, ";selected=questlines_test:integrations/vault;") && contains(back.content, ";selectedState=LOCKED;")'
+      - client.alice.screen.close: {}
+      # Players without the admin node cannot open the view.
+      - server.run_command: { command: "questlines admin alice", as_player: "bob", save_as: refused }
+      - assert:
+          expr: '!refused.success'
+          message: "The admin view needs questlines.admin.view (operator level 2)"
+
+  - name: admin_lock_and_reward_freeze_switches
+    steps:
+      - server.run_command: { command: "questlines progress bob reset questlines_test:integrations" }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/key forge" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines admin bob questlines_test:integrations/vault", as_player: "alice" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";admin=bob;") && contains(opened.content, ";adminOnline=true;")'
+      # The quest's Lock button: bob's checkmark no longer counts.
+      - server.run_command: { command: "questlines_test admin alice lock questlines_test:integrations/vault", save_as: locked }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: lock_shown }
+          expr: 'contains(lock_shown.content, "questlines_test:integrations/vault]")'
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/vault loot" }
+      - server.run_command: { command: "questlines_test state bob questlines_test:integrations/vault", save_as: frozen_progress }
+      - server.run_command: { command: "questlines lock bob status", save_as: status }
+      - assert:
+          expr: 'locked.result == 1 && contains(str(frozen_progress.output), "state=ACTIVE") && contains(str(status.output), "questlines_test:integrations/vault")'
+          message: "A locked quest ignores progress"
+      - server.run_command: { command: "questlines_test admin alice lock questlines_test:integrations/vault" }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/vault loot" }
+      - server.run_command: { command: "questlines_test state bob questlines_test:integrations/vault", save_as: unlocked }
+      - assert:
+          expr: 'contains(str(unlocked.output), "state=COMPLETED")'
+          message: "Unlocking lets progress count again"
+      # Freeze rewards: bob cannot claim until unfrozen.
+      - server.run_command: { command: "questlines_test admin alice freeze_rewards" }
+      - server.run_command: { command: "questlines_test claim bob questlines_test:integrations/vault", save_as: held }
+      - assert:
+          expr: 'contains(str(held.output), "state=COMPLETED")'
+          message: "Frozen rewards cannot be claimed"
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: freeze_shown }
+          expr: 'contains(freeze_shown.content, ";adminFrozen=true;")'
+      - client.alice.screenshot: { name: "integrations_admin_frozen" }
+      - server.run_command: { command: "questlines_test admin alice freeze_rewards" }
+      - server.run_command: { command: "questlines_test claim bob questlines_test:integrations/vault", save_as: claimed }
+      - assert:
+          expr: 'contains(str(claimed.output), "state=CLAIMED")'
+          message: "Unfrozen rewards can be claimed"
+      # Lock all, then the quick complete and reset buttons.
+      - server.run_command: { command: "questlines_test admin alice lock_all" }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:integrations/sealed open" }
+      - server.run_command: { command: "questlines_test state bob questlines_test:integrations/sealed", save_as: all_locked }
+      - assert:
+          expr: 'contains(str(all_locked.output), "state=ACTIVE")'
+          message: "Lock all freezes every quest of the player"
+      - server.run_command: { command: "questlines_test admin alice lock_all" }
+      - server.run_command: { command: "questlines_test admin alice complete questlines_test:integrations/sealed" }
+      - server.run_command: { command: "questlines_test state bob questlines_test:integrations/sealed", save_as: completed }
+      - server.run_command: { command: "questlines_test admin alice reset questlines_test:integrations/vault" }
+      - server.run_command: { command: "questlines_test state bob questlines_test:integrations/vault", save_as: reset }
+      - assert:
+          expr: '!contains(str(completed.output), "state=ACTIVE") && !contains(str(completed.output), "state=LOCKED") && !contains(str(reset.output), "state=CLAIMED")'
+          message: "Complete and reset act on the viewed player"
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines lock bob status", save_as: cleared }
+      - assert:
+          expr: 'cleared.result == 0'
+          message: "No locks are left behind"
+
+  - name: quest_rewards_recipe_category_is_registered
+    steps:
+      # JEI and REI are not part of the test run; the category is checked where Knot's bridge hands it to them.
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: viewer }
+          expr: 'contains(viewer.content, ";viewer=registered:") && contains(viewer.content, ":true;")'

@@ -1,0 +1,11 @@
+{
+  "title": "Combat Master",
+  "description": "Unlocks once the entire Combat questline is complete.",
+  "position": [6, 2],
+  "shape": "diamond",
+  "icon": "minecraft:netherite_sword",
+  "requires": ["@combat"],
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

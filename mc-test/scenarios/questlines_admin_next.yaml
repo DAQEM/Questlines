@@ -1,0 +1,183 @@
+name: questlines_admin_next
+description: >
+  Admin, stats and importer follow-ups: quest stats count each player once across an admin reset, reward tables hold
+  crates of tables defined after them and give their crates a name, color and glint, and the admin view resolves an
+  offline player's team from stored data (opened by name or UUID), saying so when the team changed while they were
+  away. The test mod writes what the open book shows to questlines_test/book_state.json in the client directory.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: admin_next_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book, including a table that holds crates of a later table, loads without problems"
+
+  # Before the fix, the unlock after an admin reset counted alice a second time, and so did the next completion. Bob is
+  # online too and unlocks the quest once, so the counts include him.
+  - name: stats_count_each_player_once_across_a_reset
+    steps:
+      - server.run_command: { command: "questlines progress alice reset questlines_test:packmaker_tools/stats_target" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:packmaker_tools/stats_target done" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines stats questlines_test:packmaker_tools/stats_target", save_as: first }
+      - assert:
+          expr: 'contains(str(first.output), "unlocked=2 completed=1 completions=1") && contains(str(first.output), "samples=1")'
+          message: "The first completion counts alice once"
+      # An admin reset; the quest unlocks again on the next refresh and alice completes it again.
+      - server.run_command: { command: "questlines progress alice reset questlines_test:packmaker_tools/stats_target" }
+      - server.wait_ticks: { ticks: 10 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/stats_target", save_as: again }
+      - server.run_command: { command: "questlines stats questlines_test:packmaker_tools/stats_target", save_as: reset }
+      - assert:
+          expr: 'contains(str(again.output), "state=ACTIVE") && contains(str(reset.output), "unlocked=2 completed=1 completions=1")'
+          message: "Reaching the quest again after a reset is not a new unlock"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:packmaker_tools/stats_target done" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines stats questlines_test:packmaker_tools/stats_target", save_as: second }
+      - assert:
+          expr: 'second.result == 1 && contains(str(second.output), "unlocked=2 completed=1 completions=2") && contains(str(second.output), "rate=50%") && contains(str(second.output), "samples=1")'
+          message: "The re-completion counts as a completion, not as another player or time sample"
+
+  # questlines_test:admin_next_gilded sorts before starter_crate and holds two of its crates; its own crate is named,
+  # tinted and glows.
+  - name: crate_looks_and_crates_of_later_tables
+    steps:
+      - client.alice.screen.close: {}
+      - server.player.clear_inventory: { name: "alice" }
+      - server.wait_ticks: { ticks: 3 }
+      - server.run_command: { command: "questlines_test crate alice questlines_test:admin_next_gilded", save_as: given }
+      - server.wait_ticks: { ticks: 3 }
+      - server.run_command: { command: "clear alice questlines:reward_crate[minecraft:enchantment_glint_override=true,minecraft:dyed_color=14721056] 0", save_as: styled }
+      - server.run_command: { command: "data get entity alice Inventory[0].components", save_as: components }
+      - assert:
+          expr: 'given.result == 1 && styled.result == 1 && contains(str(components.output), "Gilded Crate") && contains(str(components.output), "minecraft:tooltip_display")'
+          message: "The crate carries the table's name, color and glint, and hides the dyed tooltip line"
+      - client.alice.input.key: { key: "key.keyboard.1", action: "tap" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.screenshot: { name: "admin_next_gilded_crate_held" }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: crate_screen }
+          expr: 'crate_screen.open == true && contains(str(crate_screen.class_name), "CrateScreen")'
+      # The gilded crate was the last in the held slot and the two crates land in that slot: they must stay.
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "clear alice questlines:reward_crate[minecraft:custom_data={reward_table:\"questlines_test:starter_crate\"}] 0", save_as: inner }
+      - assert:
+          expr: 'inner.result == 2'
+          message: "Opening the last gilded crate gives two Starter Crates, kept in the emptied hand"
+      - server.run_command: { command: "clear alice questlines:reward_crate[minecraft:custom_data={reward_table:\"questlines_test:admin_next_gilded\"}] 0", save_as: gilded_left }
+      - server.run_command: { command: "clear alice questlines:reward_crate[minecraft:enchantment_glint_override=true] 0", save_as: inner_glint }
+      - assert:
+          expr: 'gilded_left.result == 0 && inner_glint.result == 0'
+          message: "Opening the gilded crate gives two plain Starter Crates of the later table"
+      - client.alice.screen.close: {}
+      - server.player.clear_inventory: { name: "alice" }
+
+  # Runs last: bob logs out.
+  - name: admin_view_resolves_an_offline_players_team
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      - server.run_command: { command: "execute as alice run questlines party create", save_as: created }
+      - server.run_command: { command: "execute as alice run questlines party invite bob" }
+      - server.run_command: { command: "execute as bob run questlines party join alice", save_as: joined }
+      - assert:
+          expr: 'created.result == 1 && joined.result == 1'
+          message: "Bob joins alice's party"
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/team_supplies done" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_state }
+          expr: 'contains(str(bob_state.output), "state=COMPLETED") || contains(str(bob_state.output), "state=CLAIMED")'
+      - server.player.query: { name: "bob", save_as: bob_q }
+      - server.run_command: { command: "kick bob" }
+      - client.bob.disconnect: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "execute if entity bob", save_as: bob_here }
+          expr: 'bob_here.result == 0'
+      # By name: the team quest shows the party's progress, and the header names the party.
+      - server.run_command: { command: "questlines admin bob questlines_test:advanced/team_supplies", as_player: "alice", save_as: opened }
+      - assert:
+          expr: 'opened.success && opened.result == 1'
+          message: "/questlines admin opens an offline player's book"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: viewed }
+          expr: 'contains(viewed.content, ";admin=bob;") && contains(viewed.content, ";adminOnline=false;") && contains(viewed.content, ";adminTeamStatus=LINKED;") && contains(viewed.content, ";adminTeam=party:alice;")'
+      - assert:
+          expr: 'contains(viewed.content, ";selected=questlines_test:advanced/team_supplies;") && !contains(viewed.content, ";selectedState=ACTIVE;") && !contains(viewed.content, ";selectedState=LOCKED;")'
+          message: "The offline view shows the party's progress of the team quest, not bob's own"
+      - client.alice.screenshot: { name: "admin_next_offline_team" }
+      - client.alice.screen.close: {}
+      - server.wait_ticks: { ticks: 5 }
+      # An admin takes the offline bob out of the party: the view still shows the linked party and says it changed.
+      - server.run_command: { command: "questlines party remove bob", save_as: removed }
+      - server.run_command: { command: "questlines admin ${bob_q.uuid} questlines_test:advanced/team_supplies", as_player: "alice", save_as: by_uuid }
+      - assert:
+          expr: 'removed.result == 1 && by_uuid.success && by_uuid.result == 1'
+          message: "An offline player can be removed from a party, and the admin view opens by UUID"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: moved }
+          expr: 'contains(moved.content, ";admin=bob;") && contains(moved.content, ";adminTeamStatus=MOVED;") && contains(moved.content, ";adminTeam=party:alice;") && contains(moved.content, ";adminTeamDetail=;")'
+      - client.alice.screen.close: {}
+      - server.wait_ticks: { ticks: 5 }
+      # Viewing is read-only: alice's party progress is untouched, and an online alice still sees her own team.
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/team_supplies", save_as: alice_state }
+      - assert:
+          expr: '!contains(str(alice_state.output), "state=ACTIVE") && !contains(str(alice_state.output), "state=LOCKED")'
+          message: "The party keeps its progress"
+      - server.run_command: { command: "questlines admin alice questlines_test:advanced/team_supplies", as_player: "alice" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: online }
+          expr: 'contains(online.content, ";admin=alice;") && contains(online.content, ";adminOnline=true;") && contains(online.content, ";adminTeamStatus=LINKED;")'
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - client.bob.connect: {}
+      - server.wait_ticks: { ticks: 20 }

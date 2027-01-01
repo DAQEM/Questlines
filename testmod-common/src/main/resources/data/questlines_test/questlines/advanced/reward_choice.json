@@ -1,0 +1,20 @@
+{
+  "title": "Pick Your Weapon",
+  "description": "Choose one weapon as your reward.",
+  "position": [8, 3],
+  "icon": "minecraft:iron_sword",
+  "claim": "manual",
+  "objectives": [
+    { "id": "ready", "type": "checkmark", "title": "Ready to choose" }
+  ],
+  "rewards": [
+    {
+      "type": "choice",
+      "rewards": [
+        { "type": "item", "item": "minecraft:iron_sword" },
+        { "type": "item", "item": "minecraft:bow" },
+        { "type": "item", "item": "minecraft:shield" }
+      ]
+    }
+  ]
+}

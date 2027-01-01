@@ -1,0 +1,96 @@
+{
+  "name": "Dark",
+  "sprites": "questlines:theme/dark",
+  "colors": {
+    "text_dark": "#E4E5EC",
+    "text_muted": "#9A9EB0",
+    "text_light": "#E4E5EC",
+    "text_disabled": "#6A6E7C",
+    "text_success": "#7BD88F",
+    "objective_done": "#6FCB84",
+    "header_text": "#B8BCCC",
+    "header_title": "#F2F2F8",
+    "entry_text": "#E4E5EC",
+    "entry_text_selected": "#FFD98A",
+    "button_text": "#E4E5EC",
+    "button_gold_text": "#1E1A1A",
+    "category_text": "#E0B65A",
+    "gold": "#D8A840",
+    "gold_dark": "#E0B65A",
+    "outline": "#0A0A0E",
+    "paper_edge": "#4C5060",
+    "paper_line": "#3A3D4A",
+    "grid_minor": "#2A2C35",
+    "grid_major": "#32353F",
+    "bar_background": "#3A3D4A",
+    "bar_fill": "#5AA2E2",
+    "bar_done": "#5CBF78",
+    "edge_locked": "#5A5E6C",
+    "edge_active": "#5AA2E2",
+    "edge_done": "#5CBF78",
+    "edge_highlight": "#F0B44A",
+    "search_border": "#4A4E5E",
+    "search_background": "#15161B",
+    "search_text": "#E4E5EC",
+    "search_hint": "#7A7E90",
+    "sidebar_muted": "#8C90A2",
+    "sidebar_separator": "#443A3D4A",
+    "sidebar_hover": "#18FFFFFF",
+    "sidebar_bar_background": "#22242C",
+    "scroll_track": "#2A2C35",
+    "scroll_thumb": "#7A7E90",
+    "slot": "#1A1B21",
+    "slot_highlight": "#4A4024",
+    "highlight_background": "#3A3420",
+    "card": "#2C2E38",
+    "row_hover": "#18FFFFFF",
+    "choice_hover": "#20FFFFFF",
+    "minimap_background": "#F01A1B21",
+    "minimap_viewport": "#30FFFFFF",
+    "canvas_fade": "#B724262E",
+    "toast_unlocked_header": "#E0B65A",
+    "toast_unlocked_title": "#E4E5EC",
+    "tag_text": "#E4E5EC",
+    "offline": "#8A8EA0",
+    "online": "#6CCF7C",
+    "admin_text": "#F07878",
+    "states": {
+      "locked": {
+        "ring": "#6A6E7C",
+        "fill": "#2A2C34"
+      },
+      "available": {
+        "ring": "#4CC0B2",
+        "fill": "#1E3532"
+      },
+      "active": {
+        "ring": "#5AA2E2",
+        "fill": "#1E2838"
+      },
+      "completed": {
+        "ring": "#F0B44A",
+        "fill": "#3A3018"
+      },
+      "claimed": {
+        "ring": "#5CBF78",
+        "fill": "#1E3324"
+      },
+      "excluded": {
+        "ring": "#A87070",
+        "fill": "#33262A"
+      },
+      "failed": {
+        "ring": "#D85A4A",
+        "fill": "#3A201E"
+      }
+    },
+    "editor": {
+      "background": "#1A1B21",
+      "panel": "#22242C",
+      "bar": "#15161B",
+      "dialog": "#F015161B",
+      "text_dim": "#A0A4B4",
+      "selection": "#5AA2E2"
+    }
+  }
+}

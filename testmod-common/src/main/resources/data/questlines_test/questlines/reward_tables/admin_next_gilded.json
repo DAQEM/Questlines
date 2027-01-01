@@ -1,0 +1,8 @@
+{
+  "title": "Gilded Crate",
+  "icon": "questlines:reward_crate",
+  "crate": { "name": "Gilded Crate", "color": "#E0A020", "glow": true },
+  "rewards": [
+    { "type": "crate", "table": "starter_crate", "count": 2 }
+  ]
+}

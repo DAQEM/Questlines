@@ -1,0 +1,14 @@
+{
+  "title": "Hunter's Spoils",
+  "icon": "minecraft:barrel",
+  "crate_drops": {
+    "chance": 1.0,
+    "only": ["minecraft:mooshroom"],
+    "exclude": ["#questlines:no_reward_crates"]
+  },
+  "rewards": [
+    { "weight": 2, "type": "item", "item": "minecraft:emerald", "count": 2 },
+    { "weight": 2, "type": "item", "item": "minecraft:iron_ingot", "count": 3 },
+    { "weight": 1, "type": "item", "item": "minecraft:golden_carrot", "count": 4 }
+  ]
+}

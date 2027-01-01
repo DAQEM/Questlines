@@ -1,0 +1,19 @@
+title: Start the Tour
+subtitle: Tick it off, then pick a reward
+description: |
+  Use the filter chips above the canvas, the **List** view and the minimap in the corner.
+  Share this quest with the chat bubble button next to the pin.
+position: [0, 0]
+icon: minecraft:map
+objectives:
+  - id: ready
+    type: checkmark
+    title: Ready for the tour
+rewards:
+  # A choice reward keeps "Claim All" from claiming this quest, so it stays claimable for the tests.
+  - type: choice
+    rewards:
+      - type: item
+        item: minecraft:stick
+      - type: item
+        item: minecraft:feather

@@ -1,0 +1,13 @@
+title: Supply Crate
+description: |-
+  Rewards you with Reward Crates of the Hunter's Spoils table. Right-click a crate to open it and see what it rolled.
+  Hunter's Spoils also opts in to mob drops: every mooshroom a player kills drops one.
+icon: questlines:reward_crate
+position: [4, 2]
+objectives:
+  - id: done
+    type: checkmark
+rewards:
+  - type: crate
+    table: hunters_spoils
+    count: 2

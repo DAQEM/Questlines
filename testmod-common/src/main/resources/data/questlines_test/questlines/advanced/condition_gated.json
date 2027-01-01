@@ -1,0 +1,27 @@
+{
+  "title": "Sky High",
+  "subtitle": "Unlocked by an Arc condition",
+  "description": "Unlocks automatically once you reach Y=10 or higher.",
+  "position": [12, 7],
+  "icon": "minecraft:feather",
+  "conditions": [
+    {
+      "type": "arc:y_level",
+      "min_y": 10
+    }
+  ],
+  "claim": "auto",
+  "objectives": [
+    {
+      "type": "checkmark",
+      "id": "done",
+      "title": "Enjoy the view"
+    }
+  ],
+  "rewards": [
+    {
+      "type": "xp",
+      "amount": 10
+    }
+  ]
+}

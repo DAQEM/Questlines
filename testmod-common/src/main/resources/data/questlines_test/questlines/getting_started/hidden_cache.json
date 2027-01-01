@@ -1,0 +1,17 @@
+{
+  "title": "Hidden Cache",
+  "subtitle": "A secret quest",
+  "description": "You found a secret! Hold on to that diamond.",
+  "position": [10, 0],
+  "shape": "hexagon",
+  "requires": "tribute",
+  "visibility": "unlocked",
+  "claim": "auto",
+  "objectives": [
+    { "id": "diamond", "type": "have_item", "item": "minecraft:diamond" }
+  ],
+  "rewards": [
+    { "type": "item", "item": { "id": "minecraft:emerald", "count": 3 } },
+    { "type": "xp", "amount": 25 }
+  ]
+}

@@ -1,0 +1,8 @@
+title: Edge of the Map
+description: Far to the east, so the minimap has something to show.
+position: [26, 1]
+icon: minecraft:compass
+requires: [waypoint_marker]
+objectives:
+  - id: done
+    type: checkmark

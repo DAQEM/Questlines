@@ -1,0 +1,8 @@
+title: Stats Target
+description: Completed by several players to fill the editor's stats overlay.
+icon: minecraft:clock
+position: [0, 2]
+claim: auto
+objectives:
+  - id: done
+    type: checkmark

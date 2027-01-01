@@ -1,0 +1,16 @@
+title: Raise the Banner
+subtitle: A team quest with a team stage
+description: |-
+  Gives your whole team the `questlines_test:banner_raised` stage. Team stages are held by the team: every
+  member has them, and a member who leaves the team no longer does.
+icon: minecraft:white_banner
+position: [0, 2]
+scope: team
+claim: auto
+objectives:
+  - id: done
+    type: checkmark
+rewards:
+  - type: stage
+    stage: questlines_test:banner_raised
+    scope: team

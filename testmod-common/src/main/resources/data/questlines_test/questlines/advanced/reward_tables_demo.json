@@ -1,0 +1,15 @@
+{
+  "title": "Treasure Trove",
+  "description": "Receive a supply bundle, a random starter crate roll, and a vanilla loot table roll.",
+  "position": [8, 5],
+  "icon": "minecraft:chest",
+  "claim": "manual",
+  "objectives": [
+    { "id": "open", "type": "checkmark", "title": "Claim the trove" }
+  ],
+  "rewards": [
+    { "type": "table", "table": "supply_bundle" },
+    { "type": "random", "table": "starter_crate" },
+    { "type": "loot_table", "loot_table": "minecraft:chests/spawn_bonus_chest" }
+  ]
+}

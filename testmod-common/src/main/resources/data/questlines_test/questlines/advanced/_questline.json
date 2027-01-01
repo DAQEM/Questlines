@@ -1,0 +1,13 @@
+{
+  "title": "Advanced",
+  "description": "Showcases requirement modes, exclusive branches, sequential objectives and reward tables.",
+  "icon": "minecraft:compass",
+  "order": 2,
+  "category": "showcase",
+  "focus": "branch_a",
+  "defaults": {
+    "shape": "circle",
+    "visibility": "always",
+    "claim": "auto"
+  }
+}

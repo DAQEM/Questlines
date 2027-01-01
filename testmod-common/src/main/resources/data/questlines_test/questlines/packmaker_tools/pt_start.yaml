@@ -1,0 +1,8 @@
+title: Playtest Start
+description: Tick the box. In playtest mode this only changes the sandbox.
+icon: minecraft:oak_sign
+position: [0, 0]
+claim: auto
+objectives:
+  - id: begin
+    type: checkmark

@@ -1,0 +1,12 @@
+title: Find the Pillar
+description: This quest has a waypoint. Copy the coordinates or share the quest; the chat link carries them too.
+position: [3, 2]
+icon: minecraft:lodestone
+waypoint:
+  pos: [0, 4, 12]
+  dimension: minecraft:overworld
+  name: Tour Pillar
+objectives:
+  - id: found
+    type: checkmark
+    title: Found it

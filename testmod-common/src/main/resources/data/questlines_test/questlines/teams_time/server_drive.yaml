@@ -1,0 +1,27 @@
+title: Server Supply Drive
+subtitle: A server quest with contributor rewards
+description: |-
+  Everyone on the server adds to this together. The detail panel shows who contributed most this round, and
+  the rewards depend on it: everyone gets bread, contributors an emerald, the first to claim a gold ingot and
+  the top contributor a diamond.
+icon: minecraft:barrel
+position: [0, 4]
+scope: server
+objectives:
+  - id: supplies
+    type: custom
+    count: 6
+    title: Supplies delivered
+rewards:
+  - type: item
+    item: minecraft:bread
+  - type: item
+    item: minecraft:emerald
+    reward_scope: contributors
+  - type: item
+    item: minecraft:gold_ingot
+    reward_scope: once
+  - type: item
+    item: minecraft:diamond
+    reward_scope: top
+    top: 1

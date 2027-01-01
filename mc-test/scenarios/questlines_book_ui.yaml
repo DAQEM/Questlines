@@ -1,0 +1,419 @@
+name: questlines_book_ui
+description: >
+  The quest book UI on a real client: the "What's next" home page, state filters, search dimming and the list view,
+  the minimap, "new" dots and their persistence across reconnects, sharing quests to chat, the waypoint and tag icon
+  detail panel, and the "questline complete" card. The test mod writes what the open book shows to
+  questlines_test/book_state.json in the client directory as ";key=value;" pairs, read here with fs.read.
+  Clicks use the book layout at a 960x540 window (GUI scale 2, a 480x270 GUI): book 6..474 x 6..264, sidebar
+  13..130, canvas 133..467 x 31..257.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: book_ui_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book, including the book_ui questline with waypoints, loads without problems"
+      - server.run_command: { command: "questlines_test state alice questlines_test:book_ui/far_east", save_as: far_east }
+      - assert:
+          expr: 'contains(str(far_east.output), "state=LOCKED")'
+          message: "far_east waits for waypoint_marker"
+
+  - name: home_page_lands_and_cards_navigate
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "execute as alice run questlines open" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: landing }
+          expr: 'contains(landing.content, ";open=true;")'
+      - assert:
+          expr: 'contains(landing.content, ";size=480x270;") && contains(landing.content, ";home=true;")'
+          message: "The first open of a session lands on the What's next page (480x270 GUI)"
+      - assert:
+          expr: 'contains(landing.content, "NEW:[") && contains(landing.content, "questlines_test:book_ui/manual_accept|")'
+          message: "Freshly unlocked quests are listed and marked new"
+      - client.alice.screenshot: { name: "book_ui_home" }
+      # The first card (left column of the first section) opens its quest in its questline.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 200, y: 103 }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";home=false;")'
+      - assert:
+          expr: '!contains(opened.content, ";selected=null;")'
+          message: "Clicking a home card selects its quest on the map"
+      # H toggles the page, and the What's next row at the top of the sidebar opens it.
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      # H opens the home page
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: by_key }
+          expr: 'contains(by_key.content, ";home=true;")'
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      # H again goes back to the questline
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: left_home }
+          expr: 'contains(left_home.content, ";home=false;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 70, y: 62 }
+      # The What's next row at the top of the sidebar opens the home page
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: by_row }
+          expr: 'contains(by_row.content, ";home=true;")'
+      - client.alice.screen.close: {}
+
+  - name: filters_search_and_list_view
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "questlines progress alice reset questlines_test:book_ui" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/tour_start" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";questline=questlines_test:book_ui;") && contains(open.content, ";home=false;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      # Escape closes the detail panel
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: deselected }
+          expr: 'contains(deselected.content, ";selected=null;")'
+      # The first chip (Available) at the top-left corner of the canvas.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 143, y: 42 }
+      # The Available chip dims the three locked quests
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: available }
+          expr: 'contains(available.content, ";filters=[AVAILABLE];") && contains(available.content, ";quests=8;") && contains(available.content, ";dimmed=3;")'
+      - client.alice.screenshot: { name: "book_ui_filter_available" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:book_ui/tour_start" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: claimable }
+          expr: 'contains(claimable.content, ";dimmed=4;")'
+      # L shows the list view, which leaves filtered quests out.
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      # The list view shows only the four available quests
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: list }
+          expr: 'contains(list.content, ";list=true;") && contains(list.content, ";listSections=AVAILABLE:4|;")'
+      - client.alice.screenshot: { name: "book_ui_list_view" }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 143, y: 42 }
+      # Without filters the list groups claimable, available and locked quests
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: unfiltered }
+          expr: 'contains(unfiltered.content, ";filters=[];") && contains(unfiltered.content, ";listSections=CLAIMABLE:1|AVAILABLE:4|LOCKED:3|;")'
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      # Search: "/" focuses the sidebar search; the text dims every quest that does not match.
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.char: { text: "pillar" }
+      # Searching for pillar dims every quest but Find the Pillar
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: search }
+          expr: 'contains(search.content, ";list=false;") && contains(search.content, ";query=pillar;") && contains(search.content, ";dimmed=7;")'
+      - client.alice.screenshot: { name: "book_ui_search" }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      # Escape clears the search
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";query=;") && contains(cleared.content, ";dimmed=0;")'
+      - client.alice.screen.close: {}
+
+  - name: minimap_shows_toggles_and_pans
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/tour_start" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";questline=questlines_test:book_ui;") && contains(open.content, ";home=false;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      # 26x12 grid cells plus a margin scaled into 110x70 at most, 5 px from the canvas corner and above the toolbar.
+      # The questline does not fit, so the minimap shows in the bottom-right corner
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: shown }
+          expr: 'contains(shown.content, ";selected=null;") && contains(shown.content, ";panelShown=false;") && contains(shown.content, ";minimap=true;") && contains(shown.content, ";minimapRect=352,175,462,233;")'
+      # Clicking near the right edge of the minimap moves the view to the far east quest. The wait above lets the
+      # detail panel finish sliding out first: while any of it is on screen it takes clicks over the minimap.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 455, y: 204 }
+      # A minimap click centers the view on that point
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: moved }
+          expr: 'contains(moved.content, ";camera=830,192;")'
+      - client.alice.screenshot: { name: "book_ui_minimap" }
+      - client.alice.input.key: { key: "key.keyboard.m", action: "tap" }
+      # M hides the minimap
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: hidden }
+          expr: 'contains(hidden.content, ";minimap=false;")'
+      # YamlConfig writes the value on its own line under the comments.
+      - fs.read: { path: "config/questlines/questlines-client.yaml", scope: client.alice, save_as: config_off }
+      - assert:
+          expr: 'contains(hidden.content, ";minimap=false;") && config_off.content matches "(?s)show_minimap:.{0,300}?Default value: true.{1,12}false"'
+          message: "M hides the minimap and stores the choice in the client config"
+      - client.alice.input.key: { key: "key.keyboard.m", action: "tap" }
+      # M shows it again
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: back }
+          expr: 'contains(back.content, ";minimap=true;")'
+      - client.alice.screen.close: {}
+
+  - name: detail_panel_waypoint_and_tag_icons_render
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/waypoint_marker" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: waypoint }
+          expr: 'contains(waypoint.content, ";open=true;") && contains(waypoint.content, ";selected=questlines_test:book_ui/waypoint_marker;")'
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "book_ui_waypoint_panel" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/tag_icons" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: tags }
+          expr: 'contains(tags.content, ";selected=questlines_test:book_ui/tag_icons;")'
+      # Let the tag icons cycle at least once.
+      - client.alice.wait_ticks: { ticks: 30 }
+      - client.alice.screen.inspect: { save_as: still_open }
+      - assert:
+          expr: 'still_open.open == true && contains(str(still_open.class_name), "QuestBookScreen")'
+          message: "The detail panel renders waypoints and cycling icons without errors"
+      - client.alice.screen.close: {}
+
+  - name: share_quest_to_chat
+    steps:
+      - server.run_command: { command: "execute as alice run questlines share questlines_test:book_ui/waypoint_marker", save_as: shared }
+      - assert:
+          expr: 'shared.success && shared.result == 1'
+          message: "Players can share a visible quest to chat"
+      - server.run_command: { command: "execute as alice run questlines share questlines_test:book_ui/tour_start", save_as: again }
+      - assert:
+          expr: 'again.result == 0'
+          message: "Sharing again right away is held back by the cooldown"
+      - server.run_command: { command: "execute as alice run questlines share questlines_test:book_ui/does_not_exist", save_as: unknown }
+      - assert:
+          expr: '!unknown.success || unknown.result == 0'
+          message: "Unknown quests cannot be shared"
+
+  - name: new_dots_clear_when_seen_and_persist
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "questlines progress alice reset questlines_test:book_ui" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:book_ui/far_east" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:book_ui/far_south" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:book_ui/finale", save_as: finale }
+          expr: 'contains(str(finale.output), "state=ACTIVE")'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/tour_start" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: before }
+          expr: 'contains(before.content, ";open=true;") && contains(before.content, ";selected=questlines_test:book_ui/tour_start;")'
+      - assert:
+          expr: 'contains(before.content, "questlines_test:book_ui/finale|") && contains(before.content, "questlines_test:book_ui|")'
+          message: "The newly unlocked finale carries a new dot"
+      # Opening the quest marks it seen at once.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/finale" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: seen }
+          expr: 'contains(seen.content, ";selected=questlines_test:book_ui/finale;")'
+      - assert:
+          expr: '!contains(seen.content, "questlines_test:book_ui/finale|")'
+          message: "Opening the finale clears its dot"
+      - client.alice.screen.close: {}
+      - client.alice.disconnect: {}
+      - client.alice.connect: {}
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/tour_start" }
+      - wait_until:
+          timeout_ticks: 80
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: after }
+          expr: 'contains(after.content, ";open=true;") && contains(after.content, ";selected=questlines_test:book_ui/tour_start;")'
+      - assert:
+          expr: '!contains(after.content, "questlines_test:book_ui/finale|")'
+          message: "The seen state survives a reconnect"
+      - client.alice.screen.close: {}
+
+  - name: questline_complete_card
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - server.run_command: { command: "questlines progress alice reset questlines_test:book_ui" }
+      - server.wait_ticks: { ticks: 10 }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:book_ui" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: card }
+          expr: 'contains(card.content, ";card=questlines_test:book_ui;")'
+      # The card is drawn over the book as well, and a click dismisses it.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:book_ui/finale" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: in_book }
+          expr: 'contains(in_book.content, ";open=true;")'
+      - assert:
+          expr: 'contains(in_book.content, ";card=questlines_test:book_ui;")'
+          message: "The questline complete card is still up inside the book"
+      - client.alice.screenshot: { name: "book_ui_complete_card" }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 240, y: 135 }
+      # A click dismisses the card and leaves the book open
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: dismissed }
+          expr: 'contains(dismissed.content, ";card=none;") && contains(dismissed.content, ";open=true;")'
+      - client.alice.screen.close: {}

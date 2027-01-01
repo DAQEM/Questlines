@@ -1,0 +1,10 @@
+# World blocks: quests for the Quest Board, Submission Station, Quest Display, Quest Barrier and Quest Detector.
+title: World Blocks
+description: Quests that blocks in the world show, take deliveries for, guard and detect.
+icon: minecraft:lectern
+order: 4
+category: showcase
+defaults:
+  shape: square
+  visibility: always
+  claim: auto

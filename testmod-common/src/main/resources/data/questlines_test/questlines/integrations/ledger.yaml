@@ -1,0 +1,11 @@
+title: Ledger
+description: Hold four cobblestone. Admins can lock it so progress stops counting.
+position: [2, 2]
+objectives:
+  - id: stone
+    type: have_item
+    item: minecraft:cobblestone
+    count: 4
+rewards:
+  - type: item
+    item: minecraft:emerald

@@ -1,0 +1,90 @@
+name: questlines_teams
+description: >
+  Team and server scoped quests: built-in parties share team quest progress between members, each member claims the
+  rewards once, leaving a party returns to personal progress, and server quests are shared by everyone online.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: party_shares_team_quest_progress
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      # Players without the admin permission manage their own party.
+      - server.run_command: { command: "execute as alice run questlines party create", save_as: created }
+      - server.run_command: { command: "execute as bob run questlines party join alice", save_as: uninvited }
+      - server.run_command: { command: "execute as alice run questlines party invite bob", save_as: invited }
+      - server.run_command: { command: "execute as bob run questlines party join alice", save_as: joined }
+      - server.run_command: { command: "execute as bob run questlines party list", save_as: members }
+      - assert:
+          expr: 'created.result == 1 && uninvited.result == 0 && invited.result == 1 && joined.result == 1 && members.result == 2'
+          message: "A party is created, joining needs an invite, and the invited player joins"
+      # Joining refreshes bob's book on his next tick. Let that happen first: a refresh after the quest is done would
+      # already give bob its automatic claim (team_supplies inherits claim: auto from the advanced questline).
+      - server.wait_ticks: { ticks: 5 }
+      # Alice ticks the team quest; it is completed for bob as well.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/team_supplies done" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_state }
+          expr: 'contains(str(bob_state.output), "state=COMPLETED")'
+      # Rewards are claimed per member.
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/team_supplies", save_as: alice_claim }
+      - server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_unclaimed }
+      - server.run_command: { command: "questlines_test claim bob questlines_test:advanced/team_supplies", save_as: bob_claim }
+      - assert:
+          expr: 'contains(str(alice_claim.output), "state=CLAIMED") && contains(str(bob_unclaimed.output), "state=COMPLETED") && contains(str(bob_claim.output), "state=CLAIMED")'
+          message: "Each party member claims the team quest's rewards once"
+      # Leaving the party returns bob to his own progress.
+      - server.run_command: { command: "execute as bob run questlines party leave", save_as: left }
+      - server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_alone }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/team_supplies", save_as: alice_kept }
+      - assert:
+          expr: 'left.result == 1 && contains(str(bob_alone.output), "state=ACTIVE") && contains(str(alice_kept.output), "state=CLAIMED")'
+          message: "A player who leaves the party uses their own progress; the party keeps its own"
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+
+  - name: server_quest_progress_is_shared_by_everyone
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.clear_inventory: { name: "bob" }
+      - server.run_command: { command: "questlines progress alice set questlines_test:advanced/community_goal stone 2" }
+      - server.run_command: { command: "questlines_test count bob questlines_test:advanced/community_goal stone", save_as: bob_sees }
+      - assert:
+          expr: 'bob_sees.result == 2'
+          message: "Server quest progress made by alice counts for bob"
+      # Bob finishes it; the automatic claim reaches both players.
+      - server.run_command: { command: "questlines progress bob set questlines_test:advanced/community_goal stone 4" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "clear alice minecraft:bread 0", save_as: alice_bread }
+          expr: 'alice_bread.result == 1'
+      - server.run_command: { command: "clear bob minecraft:bread 0", save_as: bob_bread }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/community_goal", save_as: alice_goal }
+      - assert:
+          expr: 'bob_bread.result == 1 && contains(str(alice_goal.output), "state=CLAIMED")'
+          message: "Every online player gets the automatic reward of a completed server quest"

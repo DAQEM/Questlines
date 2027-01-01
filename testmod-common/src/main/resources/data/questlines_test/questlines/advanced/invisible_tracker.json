@@ -1,0 +1,8 @@
+{
+  "title": "Background Tracker",
+  "position": [6, 7],
+  "visibility": "never",
+  "objectives": [
+    { "id": "secret", "type": "checkmark" }
+  ]
+}

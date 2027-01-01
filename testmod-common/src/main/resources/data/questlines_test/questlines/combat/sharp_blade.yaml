@@ -1,0 +1,21 @@
+# Book files can be YAML as well as JSON. This quest is the sample for YAML,
+# and the in-game editor keeps these comments when it publishes changes.
+title: Sharp Blade
+# Quest text supports a Markdown subset with quest links and item tooltips.
+description: "Craft a {item:minecraft:stone_sword} or better. Unlocks after [[first_blood|your first fight]] or once you reach the **stone age**."
+position: [2, 1]
+
+# Either requirement is enough.
+requires:
+  - first_blood
+  - questlines_test:getting_started/stone_age
+requirement_mode: any
+
+objectives:
+  - id: sword
+    type: craft
+    items: [minecraft:stone_sword, minecraft:iron_sword]
+
+rewards:
+  - type: xp
+    amount: 50

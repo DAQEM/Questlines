@@ -1,0 +1,282 @@
+name: questlines_teams_time
+description: >
+  Phase 3, teams and time: merging team quest progress when joining and leaving a party (with previews), the party page
+  in the quest book, team stages, server quest leaderboards with contributor rewards, cron schedules, fail_on Arc
+  actions and Reward Crates (opening screen and mob drops). Samples live in questlines_test:teams_time.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  # join_policy: highest (default) merges per objective; leave_policy: personal (default) gives the leaver their own
+  # progress from before they joined back.
+  - name: join_merges_and_leave_restores_team_progress
+    steps:
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      - server.wait_ticks: { ticks: 25 }
+      # Alice works on the team quest alone, so it counts as her own progress.
+      - server.run_command: { command: "questlines_test api_add alice questlines_test:teams_time/stockpile logs 4" }
+      - server.run_command: { command: "execute as bob run questlines party create", save_as: created }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "questlines_test api_add bob questlines_test:teams_time/stockpile stone 3" }
+      - server.run_command: { command: "questlines_test api_add bob questlines_test:teams_time/stockpile logs 1" }
+      - server.run_command: { command: "execute as bob run questlines party invite alice", save_as: invited }
+      - server.run_command: { command: "execute as alice run questlines party join bob preview", save_as: join_preview }
+      - assert:
+          expr: 'created.result == 1 && invited.result == 1 && join_preview.result == 1 && contains(str(join_preview.output), "Stockpile")'
+          message: "The join preview lists the one team quest joining changes"
+      - server.run_command: { command: "execute as alice run questlines party join bob", save_as: joined }
+      - assert:
+          expr: 'joined.result == 1'
+          message: "Alice joins bob's party"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:teams_time/stockpile stone", save_as: alice_stone }
+          expr: 'alice_stone.result == 3'
+      - server.run_command: { command: "questlines_test count alice questlines_test:teams_time/stockpile logs", save_as: alice_logs }
+      - server.run_command: { command: "questlines_test count bob questlines_test:teams_time/stockpile logs", save_as: bob_logs }
+      - assert:
+          expr: 'alice_logs.result == 4 && bob_logs.result == 4'
+          message: "Merging by highest progress keeps alice's 4 logs and the team's 3 stone for both members"
+      - server.run_command: { command: "execute as alice run questlines party leave preview", save_as: leave_preview }
+      - assert:
+          expr: 'leave_preview.result == 1'
+          message: "The leave preview lists the team quest that goes back to alice's own progress"
+      - server.run_command: { command: "execute as alice run questlines party leave", save_as: left }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:teams_time/stockpile stone", save_as: alice_stone_after }
+          expr: 'alice_stone_after.result == 0'
+      - server.run_command: { command: "questlines_test count alice questlines_test:teams_time/stockpile logs", save_as: alice_logs_after }
+      - server.run_command: { command: "questlines_test count bob questlines_test:teams_time/stockpile stone", save_as: bob_stone_after }
+      - assert:
+          expr: 'left.result == 1 && alice_logs_after.result == 4 && bob_stone_after.result == 3'
+          message: "Leaving gives alice her own 4 logs back and the team keeps its merged progress"
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+
+  # The party page in the quest book: an open invite shows Join right under its header.
+  - name: party_page_joins_an_invite
+    steps:
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+      - server.run_command: { command: "execute as bob run questlines party create" }
+      - server.run_command: { command: "execute as bob run questlines party invite alice" }
+      - server.run_command: { command: "execute as alice run questlines party", save_as: opened }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: party_screen }
+          expr: 'party_screen.open == true && contains(str(party_screen.class_name), "PartyScreen")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      # Join sits at (left + 15, top + 43), with left = (width - 300) / 2 and top = (height - 230) / 2.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: '${(party_screen.width - 300) / 2 + 24}', y: '${(party_screen.height - 230) / 2 + 50}' }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "execute as alice run questlines party list", save_as: members }
+          expr: 'members.result == 2'
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+
+  # A team stage granted by one member's team quest counts for every member's stage objectives.
+  - name: team_stage_is_shared_by_members
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      - server.run_command: { command: "execute as bob run questlines party create" }
+      - server.run_command: { command: "execute as bob run questlines party invite alice" }
+      - server.run_command: { command: "execute as alice run questlines party join bob" }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:teams_time/raise_the_banner done" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:teams_time/rally", save_as: rally }
+          expr: 'contains(str(rally.output), "state=COMPLETED") || contains(str(rally.output), "state=CLAIMED")'
+      - server.run_command: { command: "questlines stage team alice list", save_as: team_stages }
+      - server.run_command: { command: "questlines stage alice list", save_as: own_stages }
+      - assert:
+          expr: 'team_stages.result == 1 && contains(str(team_stages.output), "banner_raised") && own_stages.result == 0'
+          message: "The stage is held by the team, not by alice herself"
+      - server.run_command: { command: "execute as alice run questlines party leave" }
+      - server.run_command: { command: "questlines stage team bob list", save_as: bob_stages }
+      - server.run_command: { command: "questlines stage team alice list", save_as: alice_no_team }
+      - assert:
+          expr: 'bob_stages.result == 1 && alice_no_team.result == 0'
+          message: "The team keeps its stage after alice leaves; alice no longer has one"
+      - server.run_command: { command: "execute as bob run questlines party leave" }
+
+  # Server quests track who contributed how much; reward_scope decides who gets which reward.
+  - name: server_leaderboard_and_contributor_rewards
+    steps:
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.clear_inventory: { name: "bob" }
+      - server.run_command: { command: "questlines_test api_add alice questlines_test:teams_time/server_drive supplies 4" }
+      - server.run_command: { command: "questlines_test api_add bob questlines_test:teams_time/server_drive supplies 2" }
+      - server.run_command: { command: "questlines_test leaderboard alice questlines_test:teams_time/server_drive", save_as: alice_rank }
+      - server.run_command: { command: "questlines_test leaderboard bob questlines_test:teams_time/server_drive", save_as: bob_rank }
+      - assert:
+          expr: 'alice_rank.result == 1 && bob_rank.result == 2 && contains(str(alice_rank.output), "alice=4") && contains(str(alice_rank.output), "bob=2")'
+          message: "The leaderboard ranks alice (4) above bob (2)"
+      - server.run_command: { command: "questlines_test state alice questlines_test:teams_time/server_drive", save_as: drive_state }
+      - assert:
+          expr: 'contains(str(drive_state.output), "state=COMPLETED")'
+          message: "6 supplies complete the server quest"
+      # Bob claims first and gets the 'once' reward; alice is the top contributor.
+      - server.run_command: { command: "questlines_test claim bob questlines_test:teams_time/server_drive" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:teams_time/server_drive" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "clear bob minecraft:bread 0", save_as: bob_bread }
+      - server.run_command: { command: "clear bob minecraft:emerald 0", save_as: bob_emerald }
+      - server.run_command: { command: "clear bob minecraft:gold_ingot 0", save_as: bob_gold }
+      - server.run_command: { command: "clear bob minecraft:diamond 0", save_as: bob_diamond }
+      - server.run_command: { command: "clear alice minecraft:bread 0", save_as: alice_bread }
+      - server.run_command: { command: "clear alice minecraft:emerald 0", save_as: alice_emerald }
+      - server.run_command: { command: "clear alice minecraft:gold_ingot 0", save_as: alice_gold }
+      - server.run_command: { command: "clear alice minecraft:diamond 0", save_as: alice_diamond }
+      - assert:
+          expr: 'bob_bread.result == 1 && bob_emerald.result == 1 && bob_gold.result == 1 && bob_diamond.result == 0'
+          message: "Bob gets bread, the contributor emerald and the first-claim gold ingot, but not the top-1 diamond"
+      - assert:
+          expr: 'alice_bread.result == 1 && alice_emerald.result == 1 && alice_gold.result == 0 && alice_diamond.result == 1'
+          message: "Alice gets bread, the contributor emerald and the top-1 diamond, but not the gold ingot"
+
+  # Cron schedules: a leap-day window is closed today; a "* * * * *" repeat starts over at the next minute.
+  - name: cron_windows_and_repeats
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:teams_time/leap_day_feast", save_as: feast }
+      - assert:
+          expr: 'contains(str(feast.output), "state=LOCKED")'
+          message: "The leap-day window is closed outside 29 February"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:teams_time/minute_chore done" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:teams_time/minute_chore", save_as: chore_done }
+          expr: 'contains(str(chore_done.output), "state=CLAIMED")'
+      - wait_until:
+          timeout_ticks: 1500
+          interval_ticks: 20
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:teams_time/minute_chore", save_as: chore_again }
+          expr: 'contains(str(chore_again.output), "state=ACTIVE")'
+
+  # fail_on with an Arc action and condition: only poison fails Steady Hands.
+  - name: fail_on_arc_action_with_condition
+    steps:
+      - server.run_command: { command: "effect clear alice" }
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "effect give alice minecraft:speed 5 0 true" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:teams_time/steady_hands", save_as: steady }
+      - assert:
+          expr: 'contains(str(steady.output), "state=ACTIVE")'
+          message: "Speed does not match the fail_on condition"
+      - server.run_command: { command: "effect give alice minecraft:poison 5 0 true" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:teams_time/steady_hands", save_as: failed }
+          expr: 'contains(str(failed.output), "state=FAILED")'
+      - server.run_command: { command: "effect clear alice" }
+
+  # Reward Crates: a crate reward gives crates, opening one rolls the table on the opening screen, and opted-in tables
+  # drop their crate from the mobs they name.
+  - name: reward_crates_open_and_drop
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:teams_time/supply_crate done" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:teams_time/supply_crate" }
+      - server.wait_ticks: { ticks: 3 }
+      - server.run_command: { command: "clear alice questlines:reward_crate[minecraft:custom_data={reward_table:\"questlines_test:hunters_spoils\"}] 0", save_as: crates }
+      - assert:
+          expr: 'crates.result == 2'
+          message: "The crate reward gives two Hunter's Spoils crates"
+      - client.alice.input.key: { key: "key.keyboard.1", action: "tap" }
+      - server.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: crate_screen }
+          expr: 'crate_screen.open == true && contains(str(crate_screen.class_name), "CrateScreen")'
+      - server.run_command: { command: "clear alice questlines:reward_crate 0", save_as: crates_left }
+      - server.run_command: { command: "clear alice minecraft:emerald 0", save_as: emeralds }
+      - server.run_command: { command: "clear alice minecraft:iron_ingot 0", save_as: iron }
+      - server.run_command: { command: "clear alice minecraft:golden_carrot 0", save_as: carrots }
+      - assert:
+          expr: 'crates_left.result == 1 && ((emeralds.result == 2 && iron.result == 0 && carrots.result == 0) || (emeralds.result == 0 && iron.result == 3 && carrots.result == 0) || (emeralds.result == 0 && iron.result == 0 && carrots.result == 4))'
+          message: "Opening a crate uses one and grants exactly one entry of the table"
+      # A click skips the reel to the result, and the narrator reads what the crate gave.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: '${crate_screen.width / 2}', y: '${crate_screen.height / 2}' }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: crate_state }
+          expr: 'contains(crate_state.content, ";panel=crate;") && contains(crate_state.content, ";panelNarration=You got ")'
+      - client.alice.screen.close: {}
+      # Mob drops: Hunter's Spoils drops from mooshrooms only.
+      - server.run_command: { command: "kill @e[type=minecraft:item]" }
+      - server.run_command: { command: "summon minecraft:cow 4.5 4 4.5 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:cow] run damage @s 1000 minecraft:player_attack by alice" }
+      - server.wait_ticks: { ticks: 3 }
+      - server.run_command: { command: "execute if entity @e[type=minecraft:item,nbt={Item:{id:\"questlines:reward_crate\"}}]", save_as: cow_drop }
+      - server.run_command: { command: "summon minecraft:mooshroom 4.5 4 4.5 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:mooshroom] run damage @s 1000 minecraft:player_attack by alice" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "execute if entity @e[type=minecraft:item,nbt={Item:{id:\"questlines:reward_crate\",components:{\"minecraft:custom_data\":{reward_table:\"questlines_test:hunters_spoils\"}}}}]", save_as: mooshroom_drop }
+          expr: 'mooshroom_drop.result == 1'
+      - assert:
+          expr: 'cow_drop.result == 0'
+          message: "A cow is not in the table's 'only' list and drops no crate"
+      - server.run_command: { command: "kill @e[type=minecraft:item]" }

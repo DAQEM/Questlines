@@ -1,0 +1,17 @@
+# Sample questline for themes and accessibility: a questline theme and a tiled canvas background chosen by the pack,
+# and a small map for keyboard navigation (arrow keys follow the lines, or jump to the nearest quest that way).
+title: Look and Feel
+description: Themes, backgrounds and keyboard navigation.
+icon: minecraft:painting
+order: 4
+category: showcase
+focus: hub
+theme: dark
+background:
+  texture: questlines_test:gui/themes_a11y_tiles
+  mode: tile
+  size: 32
+  grid: true
+defaults:
+  visibility: always
+  claim: manual

@@ -1,0 +1,395 @@
+name: questlines_packmaker_tools
+description: >
+  The remaining packmaker tools of the editor (FEATURES.md 7.5). Bulk generation makes chained quests from an item tag
+  and from the chest the editor looks at, previews them and applies them to the draft as one undo step. Playtest mode
+  plays the book on a sandboxed copy of progress with per-quest controls and an objective slider, skips rewards, and
+  leaving it (or logging out, or a server restart) restores real progress exactly. The stats overlay shows completion
+  counts and median times collected from several players. The test mod writes the client's tool state to
+  questlines_test/packmaker_state.txt and the book's state to questlines_test/book_state.json.
+  Clicks use the book layout at a 960x540 window (a 480x270 GUI): canvas 133..467 x 31..257; with a quest's detail
+  panel open the playtest bar sits above the canvas toolbar (y 237..252): "Leave playtest" at x 138, y 219..234, and
+  "Reset all" on the row above it (the minimap at x 229..279 leaves no room beside it); the playtest box spans
+  x 138..280 and ends at y 197: objective bar x 200..264 at y 165..175, buttons Unlock / Complete / Reset at
+  x 142 / 188 / 234 (44 wide), y 179..193.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  - server.player.teleport: { name: "bob", pos: [3.5, 4.0, 3.5], yaw: 0.0, pitch: 0.0 }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: packmaker_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book, including the packmaker_tools questline, loads without problems"
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_gather", save_as: gather }
+      - assert:
+          expr: 'contains(str(gather.output), "state=LOCKED")'
+          message: "pt_gather waits for pt_start"
+
+  # Ctrl+G opens the dialog; the tag source lists the items of #c:eggs, which become three chained have_item quests in a
+  # new questline. One Ctrl+Z removes all of them again.
+  - name: bulk_generate_from_tag
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines edit", save_as: edit }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: editor }
+          expr: 'editor.open == true && contains(str(editor.class_name), "EditorScreen")'
+      - client.alice.input.key: { key: "key.keyboard.g", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";screen=BulkGenerateScreen;") && contains(opened.content, ";source=tag;")'
+      # Fields of the tag source: tag (EditBox 0), count (1), questline (2).
+      - client.alice.screen.click_widget: { class_name: "EditBox", index: 0 }
+      - client.alice.input.char: { text: "#c:eggs" }
+      - client.alice.screen.click_widget: { class_name: "EditBox", index: 2 }
+      - client.alice.input.char: { text: "questlines_test:pm_eggs" }
+      - client.alice.screen.click_widget: { text: "Fetch" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: fetched }
+          expr: 'contains(fetched.content, ";entries=3;")'
+      - client.alice.screenshot: { name: "packmaker_bulk_preview" }
+      - client.alice.screen.click_widget: { text: "Apply" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/blue_egg", save_as: blue }
+          expr: 'blue.result == 1'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/egg", save_as: egg }
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/brown_egg", save_as: brown }
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/_questline", save_as: line }
+      - assert:
+          expr: 'egg.result == 1 && brown.result == 1 && line.result == 1'
+          message: "Every item of the tag gets a quest, in a new questline with its own _questline file"
+      - assert:
+          expr: 'contains(str(egg.output), "have_item") && contains(str(egg.output), "minecraft:egg") && !contains(str(egg.output), "requires")'
+          message: "The first quest has a have_item objective for its item and no requirement"
+      - assert:
+          expr: 'contains(str(brown.output), "requires") && contains(str(blue.output), "requires") && contains(str(blue.output), "position")'
+          message: "Chained quests require the previous one and are laid out"
+      - server.run_command: { command: "questlines_test state alice questlines_test:pm_eggs/egg", save_as: live }
+      - assert:
+          expr: '!live.success'
+          message: "Players do not get draft quests before publishing"
+      - client.alice.input.key: { key: "key.keyboard.z", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/egg", save_as: undone }
+          expr: 'undone.result == 0'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/blue_egg", save_as: blue_undone }
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_eggs/_questline", save_as: line_undone }
+      - assert:
+          expr: 'blue_undone.result == 0 && line_undone.result == 0'
+          message: "One undo removes the whole generation"
+      - client.alice.screen.close: {}
+
+  # The container source reads the chest the editor looks at, summing stacks per item; counts become objective counts.
+  - name: bulk_generate_from_chest
+    steps:
+      - client.alice.screen.close: {}
+      - server.world.set_block: { pos: [0, 3, 0], block: "minecraft:chest" }
+      - server.run_command: { command: "item replace block 0 3 0 container.0 with minecraft:iron_ingot 5" }
+      - server.run_command: { command: "item replace block 0 3 0 container.1 with minecraft:gold_ingot 3" }
+      - server.run_command: { command: "item replace block 0 3 0 container.4 with minecraft:iron_ingot 2" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 90.0 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: editor }
+          expr: 'editor.open == true && contains(str(editor.class_name), "EditorScreen")'
+      - client.alice.input.key: { key: "key.keyboard.g", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";screen=BulkGenerateScreen;")'
+      # Source cycles tag -> recipe -> chest; the objective cycles have_item -> submit_item; chaining is switched off.
+      - client.alice.screen.click_widget: { text: "Source" }
+      - client.alice.screen.click_widget: { text: "Source" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: chest_source }
+          expr: 'contains(chest_source.content, ";source=chest;")'
+      - client.alice.screen.click_widget: { text: "Objective" }
+      - client.alice.screen.click_widget: { text: "Chain" }
+      # Fields of the chest source: count (EditBox 0), questline (1).
+      - client.alice.screen.click_widget: { class_name: "EditBox", index: 1 }
+      - client.alice.input.char: { text: "questlines_test:pm_chest" }
+      - client.alice.screen.click_widget: { text: "Fetch" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: fetched }
+          expr: 'contains(fetched.content, ";entries=2;")'
+      - client.alice.screen.click_widget: { text: "Apply" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:pm_chest/iron_ingot", save_as: iron }
+          expr: 'iron.result == 1'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:pm_chest/gold_ingot", save_as: gold }
+      - assert:
+          expr: 'contains(str(iron.output), "submit_item") && contains(str(iron.output), "7") && !contains(str(iron.output), "requires")'
+          message: "Stacks of one item are summed into a submit_item count of 7, without a chain"
+      - assert:
+          expr: 'gold.result == 1 && contains(str(gold.output), "3") && !contains(str(gold.output), "requires")'
+          message: "Each item in the chest gets a quest"
+      # Nothing to look at: the server reports it instead of generating.
+      - client.alice.screen.close: {}
+      - server.world.set_block: { pos: [0, 3, 0], block: "minecraft:stone" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+
+  # Playtest from the book: the slider and the Complete button change only the sandbox, rewards are skipped, and
+  # "Leave playtest" brings back real progress exactly.
+  - name: playtest_controls_and_leave_restore_real_progress
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset questlines_test:packmaker_tools" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:packmaker_tools/pt_start begin" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_gather", save_as: real_before }
+      - assert:
+          expr: 'contains(str(real_before.output), "state=ACTIVE")'
+          message: "Really completing pt_start unlocks pt_gather"
+      - server.run_command: { command: "execute as alice run questlines playtest start", save_as: started }
+      - assert:
+          expr: 'started.result == 1'
+          message: "Editors can start playtest"
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: pt_on }
+          expr: 'contains(pt_on.content, ";playtest=true;")'
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_start", save_as: copied }
+      - assert:
+          expr: 'contains(str(copied.output), "state=CLAIMED")'
+          message: "The sandbox starts as a copy of real progress"
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:packmaker_tools/pt_gather" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: book }
+          expr: 'contains(book.content, ";open=true;") && contains(book.content, ";selected=questlines_test:packmaker_tools/pt_gather;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "packmaker_playtest_panel" }
+      # Clicking the middle of the objective bar sets the submit objective to half of 8.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 232, y: 170 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:packmaker_tools/pt_gather stone", save_as: half }
+          expr: 'half.result == 4'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 210, y: 186 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_reward", save_as: reward_open }
+          expr: 'contains(str(reward_open.output), "state=ACTIVE")'
+      # Completing an auto-claim quest in playtest claims it in the sandbox but gives no items.
+      - server.run_command: { command: "questlines progress alice complete questlines_test:packmaker_tools/pt_reward" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_reward", save_as: reward_done }
+      - server.player.query: { name: "alice", save_as: inventory }
+      - assert:
+          expr: 'contains(str(reward_done.output), "state=CLAIMED") && !contains(str(inventory.inventory), "diamond")'
+          message: "Playtest claims skip rewards"
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 160, y: 226 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: pt_off }
+          expr: 'contains(pt_off.content, ";playtest=false;")'
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_start", save_as: start_after }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_gather", save_as: gather_after }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_reward", save_as: reward_after }
+      - server.run_command: { command: "questlines_test count alice questlines_test:packmaker_tools/pt_gather stone", save_as: count_after }
+      - assert:
+          expr: 'contains(str(start_after.output), "state=CLAIMED") && contains(str(gather_after.output), "state=ACTIVE") && contains(str(reward_after.output), "state=LOCKED") && count_after.result == 0'
+          message: "Leaving playtest restores real progress exactly"
+      - client.alice.screen.close: {}
+
+  # Logging out ends playtest, and a server restart while playtesting saves only real progress.
+  - name: playtest_survives_relog_and_restart
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset questlines_test:packmaker_tools" }
+      - server.run_command: { command: "execute as alice run questlines playtest start fresh", save_as: started }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:packmaker_tools/pt_gather" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_gather", save_as: sandboxed }
+      - assert:
+          expr: 'started.result == 1 && !contains(str(sandboxed.output), "state=LOCKED") && !contains(str(sandboxed.output), "state=ACTIVE")'
+          message: "The fresh sandbox can complete pt_gather"
+      - client.alice.disconnect: {}
+      - server.wait_ticks: { ticks: 10 }
+      - client.alice.connect: {}
+      - server.run_command: { command: "op alice" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: relogged }
+          expr: 'contains(relogged.content, ";playtest=false;")'
+      - server.run_command: { command: "execute as alice run questlines playtest status", save_as: status }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_gather", save_as: real_gather }
+      - assert:
+          expr: 'status.result == 0 && contains(str(real_gather.output), "state=LOCKED")'
+          message: "Relogging ends playtest and real progress is untouched"
+      # Playtest progress never reaches the save: start again, complete, restart the server.
+      - server.run_command: { command: "execute as alice run questlines playtest start" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:packmaker_tools/pt_start" }
+      - server.run_command: { command: "save-all flush" }
+      - client.alice.disconnect: {}
+      - client.bob.disconnect: {}
+      - server.restart: {}
+      - client.alice.connect: {}
+      - client.bob.connect: {}
+      - server.run_command: { command: "op alice" }
+      - client.alice.window.resize: { width: 960, height: 540 }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - server.player.teleport: { name: "bob", pos: [3.5, 4.0, 3.5], yaw: 0.0, pitch: 0.0 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:packmaker_tools/pt_start", save_as: after_restart }
+      - server.run_command: { command: "execute as alice run questlines playtest status", save_as: status_restart }
+      - assert:
+          expr: 'contains(str(after_restart.output), "state=ACTIVE") && status_restart.result == 0'
+          message: "After a restart real progress is as it was before playtest"
+
+  # Two players complete a quest; the stats command and the editor overlay show the counts, and playtest completions
+  # are not counted.
+  - name: stats_after_players_complete
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset questlines_test:packmaker_tools/stats_target" }
+      - server.run_command: { command: "questlines progress bob reset questlines_test:packmaker_tools/stats_target" }
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:packmaker_tools/stats_target done" }
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "questlines_test submit bob questlines_test:packmaker_tools/stats_target done" }
+      - server.run_command: { command: "questlines stats questlines_test:packmaker_tools/stats_target", save_as: stats }
+      - assert:
+          expr: 'stats.result == 2 && contains(str(stats.output), "unlocked=2") && contains(str(stats.output), "completions=2") && contains(str(stats.output), "rate=100%") && contains(str(stats.output), "samples=2")'
+          message: "Both completions are counted with unlock-to-complete samples"
+      - assert:
+          expr: '!contains(str(stats.output), "median=-")'
+          message: "A median time is known"
+      # Completing it again in a fresh playtest sandbox does not count.
+      - server.run_command: { command: "execute as alice run questlines playtest start fresh" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:packmaker_tools/stats_target" }
+      - server.run_command: { command: "execute as alice run questlines playtest stop" }
+      - server.run_command: { command: "questlines stats questlines_test:packmaker_tools/stats_target", save_as: after_playtest }
+      - assert:
+          expr: 'contains(str(after_playtest.output), "completions=2") && contains(str(after_playtest.output), "unlocked=2")'
+          message: "Playtest progress is not counted"
+      # The editor overlay (Ctrl+I) receives the stats from the server.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:packmaker_tools/stats_target" }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: editor }
+          expr: 'editor.open == true && contains(str(editor.class_name), "EditorScreen")'
+      - client.alice.input.key: { key: "key.keyboard.i", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/packmaker_state.txt", scope: client.alice, save_as: overlay }
+          expr: 'contains(overlay.content, ";stats_shown=true;") && contains(overlay.content, "stat:questlines_test:packmaker_tools/stats_target=2/2;")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.screenshot: { name: "packmaker_stats_overlay" }
+      - client.alice.input.key: { key: "key.keyboard.i", action: "tap", modifiers: 64 }
+      - client.alice.screen.close: {}
+
+  # Last: it turns the editor off in questlines-server.yaml and restarts the server.
+  - name: editor_switched_off_for_everyone
+    steps:
+      - client.alice.screen.close: {}
+      - fs.write:
+          path: "config/questlines/questlines-server.yaml"
+          content: |
+            editor:
+              enabled: false
+      - client.alice.disconnect: {}
+      - server.restart: {}
+      - client.alice.connect: {}
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "op alice" }
+      - server.run_command: { command: "execute as alice run questlines edit", save_as: edit_off }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screen.inspect: { save_as: after_edit }
+      - assert:
+          expr: '(!edit_off.success || edit_off.result == 0) && !contains(str(after_edit.class_name), "EditorScreen")'
+          message: "Operators cannot open the editor while editor.enabled is off"
+      - server.run_command: { command: "execute as alice run questlines playtest start", save_as: playtest_off }
+      - server.run_command: { command: "execute as alice run questlines playtest status", save_as: status_off }
+      - assert:
+          expr: '(!playtest_off.success || playtest_off.result == 0) && status_off.result == 0'
+          message: "Operators cannot playtest while editor.enabled is off"
+      # The book shows neither the Edit nor the Playtest button.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:packmaker_tools/stats_target" }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines open" }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "packmaker_editor_off" }
+      - client.alice.screen.close: {}

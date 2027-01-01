@@ -1,0 +1,15 @@
+title: Minute Chore
+description: |-
+  Repeats on a cron schedule: after you claim it, it starts over at the start of the next minute.
+  Real books use schedules like `"0 18 * * FRI"` (Fridays at 18:00).
+icon: minecraft:clock
+position: [2, 0]
+claim: auto
+repeat:
+  schedule: "* * * * *"
+objectives:
+  - id: done
+    type: checkmark
+rewards:
+  - type: xp
+    amount: 1

@@ -1,0 +1,10 @@
+# Phase 1 core features: item component matching, only_from_crafting and revealing objectives.
+title: Core Features
+description: Item components, crafted-only items and objectives that reveal themselves as you go.
+icon: minecraft:enchanted_book
+order: 3
+category: showcase
+defaults:
+  shape: square
+  visibility: always
+  claim: auto

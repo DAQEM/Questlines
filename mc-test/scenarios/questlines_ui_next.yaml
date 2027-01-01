@@ -1,0 +1,300 @@
+name: questlines_ui_next
+description: >
+  UI, theme and accessibility follow-ups on a real client: the text scale also sizes the sidebar, the canvas toolbar and
+  the home page cards (at 2x the toolbar wraps into rows instead of overlapping, with the detail panel open or closed),
+  High Contrast draws its own node frames and state badges, the editor follows the theme's editor palette, and the
+  modifier of a book shortcut is a client setting that the on-screen hints follow. The test mod writes what the open
+  book shows to questlines_test/book_state.json and the editor to questlines_test/editor_state.json (";key=value;"
+  pairs, read with fs.read), and applies client settings written to questlines_test/client_request.txt. The window is
+  960x540 (GUI scale 2, a 480x270 GUI). In input.key, modifiers 256 is left Alt and 1 is left Shift.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 90.0 }
+  - client.alice.input.look: { yaw: 0.0, pitch: 90.0 }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: ui_next_sample_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book loads without problems"
+
+  - name: ui_next_large_text
+    steps:
+      # Clear the "chat messages can't be verified" toast from joining the server and the chat before the screenshots.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "clear_overlays=ui_next_large_text" }
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: cleared }
+          expr: 'contains(cleared.content, ";cleared=ui_next_large_text;")'
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=\ntext_scale=1.0" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: open }
+          expr: 'contains(open.content, ";open=true;") && contains(open.content, ";home=false;") && contains(open.content, ";textScale=1.0;")'
+      # Escape closes the detail panel, so the whole toolbar shows.
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: normal }
+          expr: 'contains(normal.content, ";selected=null;")'
+      - assert:
+          expr: 'contains(normal.content, ";toolbarOverlap=false;")'
+          message: "At the normal text size the toolbar keeps clear of the Edit and Playtest buttons"
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "ui_next_map_text_1x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=2.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: big }
+          expr: 'contains(big.content, ";textScale=2.0;")'
+      - client.alice.wait_ticks: { ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: big_map }
+          expr: 'contains(big_map.content, ";toolbarOverlap=false;") && !contains(big_map.content, ";toolbarRows=1;")'
+      - assert:
+          expr: 'contains(big_map.content, ";selected=null;")'
+          message: "At 2x the toolbar wraps into more rows instead of overlapping the minimap or the Edit button"
+      - client.alice.screenshot: { name: "ui_next_map_text_2x", must_differ_from: "ui_next_map_text_1x" }
+      # With the detail panel open the toolbar wraps inside what stays visible of the canvas.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel }
+          expr: 'contains(panel.content, ";selected=questlines_test:getting_started/welcome;")'
+      - client.alice.wait_ticks: { ticks: 20 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: panel_settled }
+      - assert:
+          expr: 'contains(panel_settled.content, ";toolbarOverlap=false;") && !contains(panel_settled.content, ";toolbarRows=1;")'
+          message: "With the detail panel open the 2x toolbar still wraps without overlap"
+      - client.alice.screenshot: { name: "ui_next_panel_text_2x" }
+      # The home page: larger summary, fewer and taller cards.
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: home }
+          expr: 'contains(home.content, ";home=true;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "ui_next_home_text_2x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=1.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: home_1x }
+          expr: 'contains(home_1x.content, ";textScale=1.0;")'
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.screenshot: { name: "ui_next_home_text_1x", must_differ_from: "ui_next_home_text_2x" }
+      - client.alice.input.key: { key: "key.keyboard.h", action: "tap" }
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed_again }
+          expr: 'contains(closed_again.content, ";open=false;")'
+
+  - name: ui_next_high_contrast_nodes
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:dark" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: dark }
+          expr: 'contains(dark.content, ";open=true;") && contains(dark.content, ";theme=questlines:dark;")'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "ui_next_nodes_dark" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:high_contrast" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: hc }
+          expr: 'contains(hc.content, ";theme=questlines:high_contrast;")'
+      - client.alice.wait_ticks: { ticks: 5 }
+      # High Contrast's own flat, thick-ringed nodes and rimmed state badges (see the screenshot).
+      - client.alice.screenshot: { name: "ui_next_nodes_high_contrast", must_differ_from: "ui_next_nodes_dark" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "text_scale=2.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: hc_big }
+          expr: 'contains(hc_big.content, ";textScale=2.0;") && contains(hc_big.content, ";toolbarOverlap=false;")'
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.screenshot: { name: "ui_next_nodes_high_contrast_text_2x" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=\ntext_scale=1.0" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: reset }
+          expr: 'contains(reset.content, ";theme=questlines:parchment;") && contains(reset.content, ";textScale=1.0;")'
+      - client.alice.screen.close: {}
+
+  - name: ui_next_editor_palette
+    steps:
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";editor=true;")'
+      - client.alice.input.mouse_move: { x: 2, y: 2 }
+      - client.alice.wait_ticks: { ticks: 20 }
+      - client.alice.screenshot: { name: "ui_next_editor_default" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:high_contrast" }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_next_editor_high_contrast", must_differ_from: "ui_next_editor_default" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=questlines:dark" }
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "ui_next_editor_dark", must_differ_from: "ui_next_editor_high_contrast" }
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "theme=" }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: editor_closed }
+          expr: 'contains(editor_closed.content, ";editor=false;")'
+
+  - name: ui_next_rebindable_modifier
+    steps:
+      - client.alice.screen.close: {}
+      - wait_until:
+          timeout_ticks: 20
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: closed }
+          expr: 'contains(closed.content, ";open=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "modifier=list_view=ALT\nmodifier=history_back=CTRL" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: hint }
+          expr: 'contains(hint.content, ";open=true;") && contains(hint.content, ",list:Alt+L,") && contains(hint.content, ",back:Ctrl+")'
+      - assert:
+          expr: 'contains(hint.content, ";list=false;")'
+          message: "The hints read the modifier the player chose"
+      # Without the chosen modifier the key does nothing; with it the shortcut runs.
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: plain }
+      - assert:
+          expr: 'contains(plain.content, ";list=false;")'
+          message: "L alone no longer toggles the list view once it needs Alt"
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap", modifiers: 256 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alt_list }
+          expr: 'contains(alt_list.content, ";list=true;")'
+      # Shift works too; the hint follows the setting while the book is open.
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "modifier=list_view=SHIFT" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: shift_hint }
+          expr: 'contains(shift_hint.content, ",list:Shift+L,")'
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap", modifiers: 256 }
+      - client.alice.wait_ticks: { ticks: 5 }
+      - fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: alt_again }
+      - assert:
+          expr: 'contains(alt_again.content, ";list=true;")'
+          message: "Alt+L does nothing once the modifier is Shift"
+      - client.alice.input.key: { key: "key.keyboard.l", action: "tap", modifiers: 1 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: shift_list }
+          expr: 'contains(shift_list.content, ";list=false;")'
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "modifier=list_view=NONE\nmodifier=history_back=ALT" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 1
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: restored }
+          expr: 'contains(restored.content, ",list:L,") && contains(restored.content, ",back:Alt+")'
+      - client.alice.screen.close: {}

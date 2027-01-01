@@ -1,0 +1,13 @@
+{
+  "title": "Monster Hunter",
+  "description": "Thin out the undead.\nA creeper kill is optional but appreciated.",
+  "position": [2, -1],
+  "requires": "first_blood",
+  "objectives": [
+    { "id": "zombies", "type": "kill", "entity": "minecraft:zombie", "count": 5 },
+    { "id": "bonus_creeper", "type": "kill", "entity": "minecraft:creeper", "optional": true }
+  ],
+  "rewards": [
+    { "type": "xp", "amount": 3, "levels": true }
+  ]
+}

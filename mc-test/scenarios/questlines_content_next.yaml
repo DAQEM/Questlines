@@ -1,0 +1,152 @@
+name: questlines_content_next
+description: >
+  Book content and quest logic follow-ups on a dedicated server: fluid objective progress shown in buckets or
+  millibuckets, handing in fluid from the quest book through the loader's item fluid API without emptying a bucket
+  for less than 1000 mB, translated descriptions rendered with Markdown and page breaks, translated and exported
+  reward titles, and the unreachable-quest check (Arc conditions and time windows) staying quiet on the sample book.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: unreachable_check_has_no_false_positives_on_the_sample_book
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book loads without problems"
+      - server.run_command: { command: "questlines validate", save_as: validate }
+      - assert:
+          expr: 'validate.result == 0'
+          message: "Validation finds no errors"
+      - assert:
+          expr: '!contains(str(validate.output), "can never be true") && !contains(str(validate.output), "availability window ended") && !contains(str(validate.output), "never opens between")'
+          message: "The sample book's Arc conditions and time windows are not reported as dead ends"
+
+  - name: fluid_hand_in_never_wastes_a_bucket
+    steps:
+      - client.alice.screen.close: {}
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines progress alice reset questlines_test:world_blocks/water_delivery" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:world_blocks/water_delivery", save_as: start_state }
+      - assert:
+          expr: 'contains(str(start_state.output), "state=ACTIVE")'
+          message: "Water Works is active for alice"
+      # 1500 of 2000 mB are in: only 500 mB are missing, so a 1000 mB bucket must not be emptied.
+      - server.run_command: { command: "questlines progress alice set questlines_test:world_blocks/water_delivery water 1500" }
+      - server.run_command: { command: "give alice minecraft:water_bucket 2" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:world_blocks/water_delivery water", save_as: partial }
+      - server.run_command: { command: "clear alice minecraft:water_bucket 0", save_as: kept }
+      - assert:
+          expr: 'partial.result == 1500 && kept.result == 2'
+          message: "With 500 mB missing, no water bucket is emptied and progress stays at 1500 mB"
+      # Nothing done yet: two whole buckets are needed, so both are emptied and come back as empty buckets.
+      - server.run_command: { command: "questlines progress alice set questlines_test:world_blocks/water_delivery water 0" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:world_blocks/water_delivery water", save_as: full }
+      - server.run_command: { command: "clear alice minecraft:bucket 0", save_as: empties }
+      - assert:
+          expr: 'full.result == 2000 && empties.result == 2'
+          message: "Two buckets of water are handed in through the item fluid API and given back empty"
+      # 500 mB of lava: a lava bucket holds 1000 mB, so it stays full.
+      - server.run_command: { command: "give alice minecraft:lava_bucket 1" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:world_blocks/water_delivery lava", save_as: lava }
+      - server.run_command: { command: "clear alice minecraft:lava_bucket 0", save_as: lava_kept }
+      - assert:
+          expr: 'lava.result == 0 && lava_kept.result == 1'
+          message: "A lava bucket is not emptied for a 500 mB objective"
+
+  - name: fluid_progress_reads_in_buckets_or_millibuckets
+    steps:
+      - server.run_command: { command: "questlines progress alice set questlines_test:world_blocks/water_delivery water 1500" }
+      - server.run_command: { command: "questlines progress alice set questlines_test:world_blocks/water_delivery lava 100" }
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:world_blocks/water_delivery" }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: book }
+          expr: 'contains(book.content, ";selected=questlines_test:world_blocks/water_delivery;") && contains(book.content, "selProgress=~water:1.5 / 2 B~lava:100 / 500 mB~;")'
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "content_next_fluid_progress" }
+      - client.alice.screen.close: {}
+
+  - name: translated_descriptions_keep_markdown_and_pages
+    steps:
+      - fs.write:
+          path: "config/questlines/book/questlines_test/lang/en_us.yaml"
+          content: |
+            quest.questlines_test.getting_started.welcome:
+              description: |-
+                **Welcome**, translated.
+                ---
+                Page two points to [[gather_wood]].
+            quest.questlines_test.advanced.special_rewards:
+              reward.4.title: Translated Bonus
+            questlines_test.content_next.marker: ready
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.content_next.marker", save_as: marker }
+          expr: 'marker.value == "ready"'
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: welcome }
+          expr: 'contains(welcome.content, ";selected=questlines_test:getting_started/welcome;") && contains(welcome.content, "selDesc=~Welcome, translated.~---~Page two points to Gather Wood.~;")'
+      - assert:
+          expr: 'contains(welcome.content, ";selDescBold=true;") && contains(welcome.content, ";selDescLinks=true;")'
+          message: "The translated description is rendered as Markdown with a quest link"
+      - client.alice.wait_ticks: { ticks: 10 }
+      - client.alice.screenshot: { name: "content_next_translated_description" }
+      # Only rewards with an inline title have a title key; special_rewards' custom reward (index 4) has one.
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:advanced/special_rewards" }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: special }
+          expr: 'contains(special.content, ";selected=questlines_test:advanced/special_rewards;") && contains(special.content, "~Translated Bonus~")'
+      - client.alice.screen.close: {}
+      - fs.write: { path: "config/questlines/book/questlines_test/lang/en_us.yaml", content: "{}\n" }
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.content_next.marker", save_as: gone }
+          expr: 'gone.value == "questlines_test.content_next.marker"'
+
+  - name: export_lang_keeps_markdown_and_reward_titles
+    steps:
+      - server.run_command: { command: "questlines export lang", save_as: exported }
+      - assert:
+          expr: 'exported.success && exported.result > 40'
+          message: "/questlines export lang exports the sample book"
+      - fs.read: { path: "config/questlines/export/lang/en_us.json", save_as: lang }
+      - assert:
+          expr: 'contains(lang.content, "\"quest.questlines_test.getting_started.welcome.description\": \"Welcome to the Questlines sample book.\\nTick the checkmark to begin your journey.\\n---\\n")'
+          message: "Descriptions are exported as Markdown source with their page breaks"
+      - assert:
+          expr: 'contains(lang.content, "\"quest.questlines_test.advanced.special_rewards.reward.4.title\": \"Custom API Bonus (Tier 2)\"")'
+          message: "Reward titles are exported under their derived key"

@@ -1,0 +1,10 @@
+{
+  "title": "Stick Collector",
+  "description": "Unlocks once the sticks objective of Branch C is done.",
+  "position": [3, 5],
+  "icon": "minecraft:stick",
+  "requires": ["branch_c#sticks"],
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

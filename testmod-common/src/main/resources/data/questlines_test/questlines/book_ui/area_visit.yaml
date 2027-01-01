@@ -1,0 +1,9 @@
+title: Far Away Camp
+description: Area objectives show their center as a waypoint without a separate field.
+position: [6, 2]
+objectives:
+  - id: camp
+    type: in_area
+    title: Visit the camp
+    center: [200, 64, 200]
+    radius: 6

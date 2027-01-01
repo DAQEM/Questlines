@@ -1,0 +1,412 @@
+name: questlines_editor_next
+description: >
+  Editor follow-ups: an in-game edit written to the file on disk, two editors on one shared draft seeing each other's
+  edits and selections with soft locks and take-over, templates saved from a selection and inserted with fresh ids,
+  find and replace as one undo step, and book files changed outside the game reloaded into the draft with conflicts.
+  The test mod writes what the open editor shows to questlines_test/editor_state.json as ";key=value;" pairs (lists
+  end every entry with '|'). Clicks use the editor layout at a 960x540 window (a 480x270 GUI): sidebar 4..112 with
+  "+ Questline" at the bottom, canvas 116..300 x 26..266, inspector from x 304.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.run_command: { command: "op bob" }
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - client.bob.window.resize: { width: 960, height: 540 }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: editor_round_trip_writes_the_file
+    steps:
+      - server.run_command: { command: "questlines_test book", save_as: book_before }
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";editor=true;")'
+      # "+ Questline", then "Create quest" from the canvas menu (a double-click does the same, but two clicks through
+      # the test driver can be more than the 250 ms double-click time apart) creates a quest and selects it.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 58, y: 255 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.mouse_button: { button: "right", action: "click", x: 208, y: 146 }
+      # The menu opens at the cursor; its first row is "Create quest".
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 250, y: 154 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: created }
+          expr: 'created.result == 1'
+      # Clear the title with its reset button (the first "×" of the inspector), type a new one into the Title field,
+      # then publish with Ctrl+S (64 is left Ctrl).
+      - client.alice.screen.click_widget: { text: "×", class_name: "ButtonWidget" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: cleared }
+          expr: 'cleared.result == 1 && !contains(str(cleared.output), "New Quest")'
+      - client.alice.screen.click_widget: { text: "Title", class_name: "EditBoxWidget" }
+      - client.alice.input.char: { text: "Round Trip" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: titled }
+          expr: 'contains(str(titled.output), "Round Trip")'
+      - client.alice.input.key: { key: "key.keyboard.s", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test book", save_as: published }
+          expr: 'published.result == book_before.result + 1 && contains(str(published.output), "problems=0")'
+      - fs.read: { path: "config/questlines/book/questlines_test/questline/new_quest.json", save_as: file }
+      - assert:
+          expr: 'contains(file.content, "\"title\": \"Round Trip\"") && contains(file.content, "\"checkmark\"") && contains(file.content, "\"position\"")'
+          message: "The published file holds the title typed in-game, the position and the default objective"
+      - fs.assert_exists: { path: "config/questlines/book/questlines_test/questline/_questline.json" }
+      - server.run_command: { command: "questlines_test text questlines_test:questline/new_quest 0", save_as: live }
+      - server.run_command: { command: "questlines backup restore latest", save_as: restored }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test book", save_as: after_restore }
+          expr: 'after_restore.result == book_before.result && contains(str(after_restore.output), "problems=0")'
+      - client.alice.screen.close: {}
+
+  - name: two_editors_share_edits_selections_and_locks
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - client.bob.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - server.run_command: { command: "execute as bob run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.bob, save_as: bob_open }
+          expr: 'contains(bob_open.content, ";editor=true;") && contains(bob_open.content, ";others=alice|;")'
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: alice_open }
+          expr: 'contains(alice_open.content, ";editor=true;") && contains(alice_open.content, ";others=bob|;")'
+      # Alice creates a quest with the mouse; it is selected on her side.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 58, y: 255 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.mouse_button: { button: "right", action: "click", x: 208, y: 146 }
+      # The menu opens at the cursor; its first row is "Create quest".
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 250, y: 154 }
+      # Bob sees the new quest arrive live, Alice's selection outline, and that Alice holds the quest.
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.bob, save_as: bob_sees }
+          expr: 'contains(bob_sees.content, "questlines_test:questline/new_quest|") && contains(bob_sees.content, ";outlines=alice:questlines_test:questline/new_quest|;") && contains(bob_sees.content, ";held=questlines_test:questline/new_quest|;")'
+      # Bob selects the same quest and tries to change it: the soft lock refuses the change.
+      - server.run_command: { command: 'questlines_test editor bob select {"questline":"questlines_test:questline","selection":["questlines_test:questline/new_quest"]}' }
+      - server.run_command: { command: 'questlines_test editor bob set questlines_test:questline/new_quest title "Bob was here"' }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: locked }
+      - assert:
+          expr: 'contains(str(locked.output), "New Quest") && !contains(str(locked.output), "Bob was here")'
+          message: "A quest Alice holds cannot be changed by Bob"
+      - server.run_command: { command: "questlines_test editor state", save_as: state_before }
+      - assert:
+          expr: 'contains(str(state_before.output), "alice:questlines_test:questline/new_quest|")'
+          message: "The server lists Alice as the lock holder"
+      # Bob takes the quest over; Alice now sees it held by Bob, and Bob's edit arrives in Alice's editor.
+      - server.run_command: { command: 'questlines_test editor bob takeover ["questlines_test:questline/new_quest"]' }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: alice_held }
+          expr: 'contains(alice_held.content, ";held=questlines_test:questline/new_quest|;")'
+      - server.run_command: { command: 'questlines_test editor bob set questlines_test:questline/new_quest title "Bob was here"' }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: alice_live }
+          expr: 'contains(alice_live.content, "questlines_test:questline/new_quest=Bob was here|")'
+      # Discarding the shared draft closes Alice's editor and moves Bob to a fresh draft without the quest.
+      - server.run_command: { command: "questlines_test editor alice discard" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.bob
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.bob, save_as: bob_reset }
+          expr: 'contains(bob_reset.content, ";editor=true;") && !contains(bob_reset.content, "questlines_test:questline/new_quest") && contains(bob_reset.content, ";others=;")'
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: alice_closed }
+          expr: 'contains(alice_closed.content, ";editor=false;")'
+      - server.run_command: { command: "questlines_test editor bob discard" }
+      - client.bob.screen.close: {}
+      - client.alice.screen.close: {}
+
+  - name: templates_save_a_selection_and_insert_fresh_ids
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";editor=true;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 58, y: 255 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.mouse_button: { button: "right", action: "click", x: 208, y: 146 }
+      # The menu opens at the cursor; its first row is "Create quest".
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 250, y: 154 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: selected }
+          expr: 'contains(selected.content, ";selection=questlines_test:questline/new_quest|;")'
+      # Ctrl+T opens the template browser with the name field focused.
+      - client.alice.input.mouse_move: { x: 230, y: 180 }
+      - client.alice.input.key: { key: "key.keyboard.t", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: browser }
+          expr: 'contains(browser.content, ";modal=true;")'
+      - client.alice.input.char: { text: "Tier Test" }
+      - client.alice.screen.click_widget: { text: "Save selection" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: saved }
+          expr: 'contains(saved.content, ";templates=tier_test|;")'
+      - fs.read: { path: "config/questlines/templates/tier_test.yaml", save_as: template_file }
+      - assert:
+          expr: 'contains(template_file.content, "title: Tier Test") && contains(template_file.content, "quests:") && contains(template_file.content, "new_quest:")'
+          message: "The template is stored as YAML under config/questlines/templates"
+      # Insert puts a copy with a fresh id into the draft and selects it; one Ctrl+Z removes it again.
+      - client.alice.screen.click_widget: { text: "Insert" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest_2", save_as: inserted }
+          expr: 'inserted.result == 1'
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: after_insert }
+          expr: 'contains(after_insert.content, ";selection=questlines_test:questline/new_quest_2|;") && contains(after_insert.content, ";modal=false;")'
+      - client.alice.input.key: { key: "key.keyboard.z", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest_2", save_as: undone }
+          expr: 'undone.result == 0'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: original }
+      - assert:
+          expr: 'original.result == 1'
+          message: "Undoing the insert keeps the original quest"
+      - server.run_command: { command: "questlines_test editor alice delete_template tier_test" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: deleted }
+          expr: 'contains(deleted.content, ";templates=;")'
+      - fs.assert_exists: { path: "config/questlines/templates/tier_test.yaml", exists: false }
+      - server.run_command: { command: "questlines_test editor alice discard" }
+      - client.alice.screen.close: {}
+
+  - name: find_and_replace_is_one_undo_step
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";editor=true;")'
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 58, y: 255 }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.mouse_button: { button: "right", action: "click", x: 208, y: 146 }
+      # The menu opens at the cursor; its first row is "Create quest".
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 250, y: 154 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: created }
+          expr: 'created.result == 1'
+      # Ctrl+F: type the search, click the replacement box and type the new text, then Replace all.
+      - client.alice.input.mouse_move: { x: 230, y: 180 }
+      - client.alice.input.key: { key: "key.keyboard.f", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: dialog }
+          expr: 'contains(dialog.content, ";modal=true;")'
+      - client.alice.input.char: { text: "New Quest" }
+      - client.alice.screen.click_widget: { text: "Replace with", class_name: "EditBoxWidget" }
+      - client.alice.input.char: { text: "Renamed Task" }
+      - client.alice.screen.click_widget: { text: "Replace all" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: replaced }
+          expr: 'contains(str(replaced.output), "Renamed Task") && !contains(str(replaced.output), "New Quest")'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:questline/_questline", save_as: line_replaced }
+      - assert:
+          expr: 'contains(str(line_replaced.output), "Renamed Taskline")'
+          message: "Replace all changes every match, also the questline title"
+      # One Ctrl+Z restores both documents.
+      - client.alice.input.key: { key: "key.keyboard.z", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: restored }
+          expr: 'contains(str(restored.output), "New Quest")'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:questline/_questline", save_as: line_restored }
+      - assert:
+          expr: 'contains(str(line_restored.output), "New Questline")'
+          message: "Undo reverts the whole replace as one step"
+      - server.run_command: { command: "questlines_test editor alice discard" }
+      - client.alice.screen.close: {}
+
+  - name: external_file_changes_reload_into_the_draft
+    steps:
+      - client.alice.screen.close: {}
+      - client.bob.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+      - server.run_command: { command: "execute as alice run questlines edit" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";editor=true;")'
+      # A file added by hand (or a Git pull) shows up in the open editor within a few seconds.
+      - fs.write:
+          path: "config/questlines/book/questlines_test/editor_next/hand_made.json"
+          content: "{\"title\": \"Hand made\", \"position\": [0, 0], \"objectives\": [{\"type\": \"checkmark\"}]}"
+      - wait_until:
+          timeout_ticks: 120
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: reloaded }
+          expr: 'contains(reloaded.content, "questlines_test:editor_next/hand_made=Hand made|")'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:editor_next/hand_made", save_as: in_draft }
+      - assert:
+          expr: 'in_draft.result == 1'
+          message: "The server draft has the new file"
+      # Alice edits the welcome quest; the file changes it differently: a conflict.
+      - server.run_command: { command: 'questlines_test editor alice set questlines_test:getting_started/welcome title "Mine"' }
+      - server.wait_ticks: { ticks: 5 }
+      - fs.write:
+          path: "config/questlines/book/questlines_test/getting_started/welcome.json"
+          content: "{\"patch\": {\"title\": \"From file\"}}"
+      - wait_until:
+          timeout_ticks: 120
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: conflicted }
+          expr: 'contains(conflicted.content, ";conflicts=questlines_test:getting_started/welcome|;")'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:getting_started/welcome", save_as: mine }
+      - assert:
+          expr: 'contains(str(mine.output), "Mine")'
+          message: "The draft keeps its version until the conflict is resolved"
+      # Publishing is blocked while the conflict is open; taking the file's version resolves it.
+      - server.run_command: { command: "questlines_test editor alice publish" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test editor state", save_as: blocked }
+      - assert:
+          expr: 'contains(str(blocked.output), "conflicts=questlines_test:getting_started/welcome|") && contains(str(blocked.output), "editors=alice|")'
+          message: "A draft with conflicts is not published: the draft, its conflict and Alice's editor stay"
+      - server.run_command: { command: 'questlines_test editor alice resolve {"id":"questlines_test:getting_started/welcome","keep":"file"}' }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: resolved }
+          expr: 'contains(resolved.content, ";conflicts=;") && contains(resolved.content, "questlines_test:getting_started/welcome=From file|")'
+      # Clean up: hide the hand-made file and drop the patch again.
+      - fs.write: { path: "config/questlines/book/questlines_test/editor_next/hand_made.json", content: "{\"disabled\": true}" }
+      - fs.write: { path: "config/questlines/book/questlines_test/getting_started/welcome.json", content: "{\"patch\": {}}" }
+      - wait_until:
+          timeout_ticks: 120
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/editor_state.json", scope: client.alice, save_as: cleaned }
+          expr: '!contains(cleaned.content, "editor_next/hand_made") && !contains(cleaned.content, "welcome=From file")'
+      - server.run_command: { command: "questlines_test editor alice discard" }
+      - client.alice.screen.close: {}

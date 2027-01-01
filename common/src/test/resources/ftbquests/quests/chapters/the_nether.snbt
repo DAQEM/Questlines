@@ -1,0 +1,26 @@
+{
+	default_quest_shape: "diamond"
+	filename: "the_nether"
+	group: "5B2E8D4F1A3C6E70"
+	icon: { count: 1, id: "minecraft:netherrack" }
+	id: "0F1E2D3C4B5A6979"
+	images: [{ height: 2.0d, image: "minecraft:textures/block/netherrack.png", width: 2.0d, x: 3.0d, y: 3.0d }]
+	order_index: 1
+	quest_links: [{ id: "7B00000000000001", linked_quest: "1D0C3A5B7E9F2041", x: -2.0d, y: 0.0d }]
+	quests: [
+		{
+			dependencies: ["1D0C3A5B7E9F2045", "0F1E2D3C4B5A6978"]
+			id: "1D0C3A5B7E9F2046"
+			icon: { count: 1, id: "minecraft:flint_and_steel" }
+			tasks: [{ id: "2A00000000000011", item: { count: 1, id: "minecraft:obsidian" }, count: 10L, type: "item" }]
+			x: 0.0d
+			y: 0.0d
+		}
+		{
+			id: "1D0C3A5B7E9F2047"
+			tasks: [{ id: "2A00000000000012", item: { count: 1, id: "minecraft:blaze_rod" }, type: "item" }]
+			x: 2.0d
+			y: 0.0d
+		}
+	]
+}

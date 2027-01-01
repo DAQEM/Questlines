@@ -1,0 +1,8 @@
+# Packmaker tools: quests used by the playtest and stats overlay tests (questlines_packmaker_tools scenario).
+title: Packmaker Tools
+description: Quests for trying playtest mode and the editor's stats overlay.
+icon: minecraft:spyglass
+order: 9
+category: showcase
+defaults:
+  visibility: always

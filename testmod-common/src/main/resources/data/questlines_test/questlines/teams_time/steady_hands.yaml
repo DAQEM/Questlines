@@ -1,0 +1,14 @@
+title: Steady Hands
+description: |-
+  Fails when you are poisoned before ticking the checkmark. Other effects are fine.
+icon: minecraft:spider_eye
+position: [4, 0]
+# fail_on takes death, logout and Arc actions with conditions.
+fail_on:
+  - action: arc:on_add_effect
+    conditions:
+      - type: arc:effect
+        effect: minecraft:poison
+objectives:
+  - id: done
+    type: checkmark

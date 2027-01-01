@@ -1,0 +1,8 @@
+title: A Job Offer
+description: "Quests with accept set to manual show as available until you accept them."
+position: [6, 0]
+icon: minecraft:writable_book
+accept: manual
+objectives:
+  - id: done
+    type: checkmark

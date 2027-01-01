@@ -1,0 +1,1342 @@
+name: questlines_e2e
+description: >
+  End-to-end verification of the Questlines quest engine with the questlines_test sample book on a dedicated server:
+  book loading, event/state/manual objectives, unlock cascades, ANY requirements, visibility, auto and manual claims,
+  item/xp/command rewards and admin commands. The questlines_test command exposes engine state and the quest book's
+  submit/claim buttons so these cases do not depend on the client UI.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: book_loads_without_problems
+    steps:
+      - server.hello: { save_as: srv_hello }
+      - assert:
+          expr: 'contains(str(srv_hello.mods), "questlines") && contains(str(srv_hello.mods), "questlines_test") && contains(str(srv_hello.mods), "arc")'
+          message: "Server must load questlines, questlines_test and arc"
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "/questlines problems must report zero problems"
+      # The summary above is a translatable message that a dedicated server cannot resolve, so count via the test command.
+      - server.run_command: { command: "questlines_test book", save_as: book }
+      - assert:
+          expr: 'contains(str(book.output), "questlines=10 quests=77 problems=0")'
+          message: "The sample book must have 10 questlines and 77 quests"
+
+  - name: checkmark_auto_claims_xp_and_unlocks
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "xp set alice 0 levels" }
+      - server.run_command: { command: "xp set alice 0 points" }
+      - server.player.query: { name: "alice", save_as: before }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome_before }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood_before }
+      - assert:
+          expr: 'contains(str(welcome_before.output), "state=ACTIVE") && contains(str(wood_before.output), "state=LOCKED")'
+          message: "After a reset the root quest is active and its dependent locked"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/welcome read", save_as: submitted }
+      - assert:
+          expr: 'submitted.result == 1'
+          message: "Ticking the checkmark sets its progress to 1"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome_after }
+      - assert:
+          expr: 'contains(str(welcome_after.output), "state=CLAIMED")'
+          message: "welcome uses claim=auto, so it is claimed right away"
+      - server.player.query: { name: "alice", save_as: after }
+      - assert:
+          expr: 'after.xp_total == before.xp_total + 10'
+          message: "The xp reward of 10 points must be granted"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood_after }
+      - assert:
+          expr: 'contains(str(wood_after.output), "state=ACTIVE")'
+          message: "Completing welcome unlocks gather_wood"
+      # Submitting again does nothing.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/welcome read", save_as: again }
+      - server.player.query: { name: "alice", save_as: after_again }
+      - assert:
+          expr: 'again.result == 1 && after_again.xp_total == after.xp_total'
+          message: "A completed quest cannot be submitted or rewarded twice"
+
+  - name: break_tagged_blocks_and_manual_claim
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.player.give: { name: "alice", item: "minecraft:netherite_axe", count: 1 }
+      - server.run_command: { command: "effect give alice minecraft:haste 120 100 true" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 32.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 32.0 }
+      # A non-log block must not count.
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:dirt" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: dirt_gone }
+          expr: "dirt_gone.block == 'minecraft:air'"
+      - server.run_command: { command: "questlines_test count alice questlines_test:getting_started/gather_wood logs", save_as: after_dirt }
+      - assert:
+          expr: 'after_dirt.result == 0'
+          message: "Breaking dirt must not count towards #minecraft:logs"
+      # Three different logs from the #minecraft:logs tag.
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:oak_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: log1 }
+          expr: "log1.block == 'minecraft:air'"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:birch_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: log2 }
+          expr: "log2.block == 'minecraft:air'"
+      - server.run_command: { command: "questlines_test count alice questlines_test:getting_started/gather_wood logs", save_as: two_logs }
+      - assert:
+          expr: 'two_logs.result == 2'
+          message: "Two broken logs must give progress 2"
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:spruce_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood_state }
+          expr: 'contains(str(wood_state.output), "state=COMPLETED")'
+      - server.run_command: { command: "clear alice minecraft:apple 0", save_as: apples_before }
+      - assert:
+          expr: 'apples_before.result == 0'
+          message: "Manual claim quests must not hand out rewards before claiming"
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/gather_wood", save_as: claimed }
+      - assert:
+          expr: 'contains(str(claimed.output), "state=CLAIMED")'
+          message: "Claiming moves the quest to CLAIMED"
+      - server.run_command: { command: "clear alice minecraft:apple 0", save_as: apples }
+      - assert:
+          expr: 'apples.result == 2'
+          message: "The item reward (2 apples) must land in the inventory"
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/gather_wood" }
+      - server.run_command: { command: "clear alice minecraft:apple 0", save_as: apples_again }
+      - assert:
+          expr: 'apples_again.result == 2'
+          message: "Rewards can only be claimed once"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: table_state }
+      - assert:
+          expr: 'contains(str(table_state.output), "state=ACTIVE")'
+          message: "Completing gather_wood unlocks crafting_table"
+
+  - name: admin_complete_cascade_and_any_requirement
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/sharp_blade", save_as: blade_locked }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:combat/champion", save_as: champion_visible }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:getting_started/hidden_cache", save_as: cache_hidden }
+      - assert:
+          expr: 'contains(str(blade_locked.output), "state=LOCKED") && champion_visible.result == 1 && cache_hidden.result == 0'
+          message: "sharp_blade starts locked, champion is visible through its visible requirements, hidden_cache is hidden"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/crafting_table", save_as: completed }
+      - assert:
+          expr: 'completed.result == 1'
+          message: "The admin complete command reports one changed player"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: table_state }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/stone_age", save_as: stone_state }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/first_blood", save_as: blood_state }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/sharp_blade", save_as: blade_still_locked }
+      - assert:
+          expr: 'contains(str(table_state.output), "state=COMPLETED") && contains(str(stone_state.output), "state=ACTIVE") && contains(str(blood_state.output), "state=ACTIVE")'
+          message: "Force-completing crafting_table (manual claim) unlocks stone_age and the cross-questline first_blood"
+      - assert:
+          expr: 'contains(str(blade_still_locked.output), "state=LOCKED")'
+          message: "sharp_blade needs first_blood or stone_age"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/first_blood" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/sharp_blade", save_as: blade_active }
+      - assert:
+          expr: 'contains(str(blade_active.output), "state=ACTIVE")'
+          message: "requirement_mode any: one completed requirement unlocks sharp_blade"
+      - server.run_command: { command: "clear alice minecraft:bread 0", save_as: bread }
+      - assert:
+          expr: 'bread.result == 4'
+          message: "first_blood auto-claims 4 bread"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/first_blood", save_as: twice }
+      - assert:
+          expr: 'twice.result == 0'
+          message: "Completing an already completed quest changes nothing"
+
+  - name: kill_objectives_with_optional_objective
+    steps:
+      # Mobs are summoned far from alice so their xp orbs do not reach her.
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "xp set alice 0 levels" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/crafting_table" }
+      # A cow is not one of first_blood's targets.
+      - server.run_command: { command: "summon minecraft:cow 30 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:cow] run damage @s 1000 minecraft:player_attack by alice" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/first_blood", save_as: after_cow }
+      - assert:
+          expr: 'contains(str(after_cow.output), "state=ACTIVE")'
+          message: "Killing a cow must not complete first_blood"
+      - server.run_command: { command: "summon minecraft:spider 30 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:spider] run damage @s 1000 minecraft:player_attack by alice" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:combat/first_blood", save_as: blood }
+          expr: 'contains(str(blood.output), "state=CLAIMED")'
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/monster_hunter", save_as: hunter_active }
+      - assert:
+          expr: 'contains(str(hunter_active.output), "state=ACTIVE")'
+          message: "first_blood unlocks monster_hunter"
+      - server.run_command: { command: "summon minecraft:zombie 30 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "summon minecraft:zombie 30 -60 32 {NoAI:1b}" }
+      - server.run_command: { command: "summon minecraft:zombie 32 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "summon minecraft:zombie 32 -60 32 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:zombie] run damage @s 1000 minecraft:player_attack by alice" }
+      - server.run_command: { command: "questlines_test count alice questlines_test:combat/monster_hunter zombies", save_as: four }
+      - assert:
+          expr: 'four.result == 4'
+          message: "Four zombie kills give progress 4"
+      - server.run_command: { command: "summon minecraft:zombie 30 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:zombie] run damage @s 1000 minecraft:player_attack by alice" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:combat/monster_hunter", save_as: hunter }
+          expr: 'contains(str(hunter.output), "state=CLAIMED")'
+      - server.run_command: { command: "questlines_test count alice questlines_test:combat/monster_hunter bonus_creeper", save_as: creeper }
+      - server.player.query: { name: "alice", save_as: hunter_player }
+      - assert:
+          expr: 'creeper.result == 0 && hunter_player.xp_level == 3'
+          message: "monster_hunter completes without its optional creeper kill and auto-grants 3 levels"
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+
+  - name: have_item_counts_without_consuming
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/crafting_table" }
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 5 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:getting_started/stone_age cobblestone", save_as: five }
+          expr: 'five.result == 5'
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/stone_age", save_as: still_active }
+      - assert:
+          expr: 'contains(str(still_active.output), "state=ACTIVE")'
+          message: "5 of 8 cobblestone keeps stone_age active"
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 3 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:getting_started/stone_age", save_as: stone }
+          expr: 'contains(str(stone.output), "state=COMPLETED")'
+      - server.run_command: { command: "clear alice minecraft:cobblestone 0", save_as: kept }
+      - assert:
+          expr: 'kept.result == 8'
+          message: "have_item must not consume the items"
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/stone_age" }
+      - server.run_command: { command: "clear alice minecraft:stone_pickaxe 0", save_as: pickaxe }
+      - assert:
+          expr: 'pickaxe.result == 1'
+          message: "Claiming stone_age gives a stone pickaxe"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/tribute", save_as: tribute }
+      - server.run_command: { command: "questlines_test state alice questlines_test:combat/sharp_blade", save_as: blade }
+      - assert:
+          expr: 'contains(str(tribute.output), "state=ACTIVE") && contains(str(blade.output), "state=ACTIVE")'
+          message: "stone_age unlocks tribute and (any-mode) sharp_blade"
+
+  - name: submit_item_consumes_and_command_reward_reveals_secret
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/stone_age" }
+      - server.player.query: { name: "alice", save_as: before_tribute }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/tribute", save_as: tribute_active }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:getting_started/hidden_cache", save_as: hidden_before }
+      - assert:
+          expr: 'contains(str(tribute_active.output), "state=ACTIVE") && hidden_before.result == 0'
+          message: "tribute is active and the secret hidden_cache is still invisible"
+      # Nothing to hand in: no progress.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/tribute offering", save_as: empty_submit }
+      - assert:
+          expr: 'empty_submit.result == 0'
+          message: "Submitting without items does nothing"
+      # Partial hand-in takes everything available.
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 10 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/tribute offering", save_as: partial }
+      - server.run_command: { command: "clear alice minecraft:cobblestone 0", save_as: none_left }
+      - assert:
+          expr: 'partial.result == 10 && none_left.result == 0'
+          message: "A partial hand-in consumes all 10 cobblestone"
+      # The rest only takes what is missing.
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 10 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/tribute offering", save_as: full }
+      - server.run_command: { command: "clear alice minecraft:cobblestone 0", save_as: four_left }
+      - assert:
+          expr: 'full.result == 16 && four_left.result == 4'
+          message: "Only the missing 6 cobblestone are consumed"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/tribute", save_as: tribute_done }
+      - assert:
+          expr: 'contains(str(tribute_done.output), "state=CLAIMED")'
+          message: "tribute auto-claims"
+      - server.run_command: { command: "clear alice minecraft:diamond 0", save_as: diamond }
+      - assert:
+          expr: 'diamond.result == 1'
+          message: "The command reward gives a diamond"
+      # The diamond satisfies the secret quest's have_item objective in the same cascade.
+      - server.run_command: { command: "questlines_test visible alice questlines_test:getting_started/hidden_cache", save_as: hidden_after }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:getting_started/hidden_cache", save_as: cache }
+          expr: 'contains(str(cache.output), "state=CLAIMED")'
+      - server.run_command: { command: "clear alice minecraft:emerald 0", save_as: emeralds }
+      - server.player.query: { name: "alice", save_as: cache_player }
+      - assert:
+          expr: 'hidden_after.result == 1'
+          message: "hidden_cache becomes visible once tribute is complete"
+      - assert:
+          expr: 'emeralds.result == 3'
+          message: "hidden_cache auto-grants 3 emeralds"
+      - assert:
+          expr: 'cache_player.xp_total == before_tribute.xp_total + 25'
+          message: "hidden_cache auto-grants 25 xp"
+
+  - name: effect_reward_applies_status_effect
+    steps:
+      - server.run_command: { command: "effect clear alice" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/champion", save_as: completed }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:combat/champion", save_as: claimed }
+      - assert:
+          expr: 'completed.result == 1 && contains(str(claimed.output), "state=CLAIMED")'
+          message: "champion can be force-completed and claimed"
+      - server.run_command: { command: "clear alice minecraft:diamond_sword 0", save_as: sword }
+      - assert:
+          expr: 'sword.result == 1'
+          message: "champion grants a diamond sword"
+      - server.run_command: { command: "execute if entity @a[name=alice,nbt={active_effects:[{id:\"minecraft:strength\",amplifier:1b}]}]", save_as: strength }
+      - assert:
+          expr: 'strength.result == 1'
+          message: "champion's effect reward applies Strength II (level 2 = amplifier 1)"
+
+  - name: reset_all_with_selector
+    steps:
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/gather_wood" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: before }
+      - assert:
+          expr: 'contains(str(before.output), "state=ACTIVE")'
+          message: "crafting_table is active once gather_wood is complete"
+      - server.run_command: { command: "questlines progress @p reset all", save_as: reset }
+      - assert:
+          expr: 'reset.success && reset.result == 1'
+          message: "/questlines progress @p reset all resets one player"
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: table }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome }
+      - assert:
+          expr: 'contains(str(wood.output), "state=LOCKED") && contains(str(table.output), "state=LOCKED") && contains(str(welcome.output), "state=ACTIVE")'
+          message: "After reset all only the root quest is active"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.run_command: { command: "questlines progress alice reset questlines_test:getting_started/welcome", save_as: single }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome_again }
+      - assert:
+          expr: 'single.result == 1 && contains(str(welcome_again.output), "state=ACTIVE")'
+          message: "Resetting one quest makes it active again"
+
+  - name: craft_objectives_via_crafting_grid
+    steps:
+      # A real craft: the grid is filled with /item, then the client clicks the result slot of its own inventory
+      # screen, so the server runs ResultSlot.onTake and Knot/Arc fire the craft event exactly as for a player.
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/gather_wood" }
+      - client.alice.input.look: { yaw: 0.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.key: { key: "key.keyboard.e", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: inv }
+          expr: 'inv.open == true'
+      # Two planks stacked vertically: 4 sticks, the optional item-count objective.
+      - server.run_command: { command: "item replace entity alice player.crafting.0 with minecraft:oak_planks" }
+      - server.run_command: { command: "item replace entity alice player.crafting.2 with minecraft:oak_planks" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: "${inv.width / 2 - 88 + 162}", y: "${inv.height / 2 - 83 + 36}" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:getting_started/crafting_table sticks", save_as: sticks }
+          expr: 'sticks.result == 4'
+      - server.run_command: { command: "execute if items entity alice player.cursor minecraft:stick", save_as: stick_cursor }
+      - server.run_command: { command: "questlines_test count alice questlines_test:getting_started/crafting_table table", save_as: table_after_sticks }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: after_sticks }
+      - assert:
+          expr: 'stick_cursor.result == 4 && table_after_sticks.result == 0 && contains(str(after_sticks.output), "state=ACTIVE")'
+          message: "Crafting 4 sticks counts the stack size for the optional objective only; the quest stays active"
+      # Close with Escape so the client sends the close packet and the server puts the carried sticks back
+      # (client.screen.close only drops the screen client-side), then reopen and craft a crafting table.
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: closed }
+          expr: 'closed.open == false'
+      - server.wait_ticks: { ticks: 3 }
+      - server.run_command: { command: "clear alice minecraft:stick 0", save_as: sticks_back }
+      - assert:
+          expr: 'sticks_back.result == 4'
+          message: "Closing the inventory returns the 4 crafted sticks to it"
+      - client.alice.input.key: { key: "key.keyboard.e", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: inv2 }
+          expr: 'inv2.open == true'
+      - server.run_command: { command: "item replace entity alice player.crafting.0 with minecraft:oak_planks" }
+      - server.run_command: { command: "item replace entity alice player.crafting.1 with minecraft:oak_planks" }
+      - server.run_command: { command: "item replace entity alice player.crafting.2 with minecraft:oak_planks" }
+      - server.run_command: { command: "item replace entity alice player.crafting.3 with minecraft:oak_planks" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: "${inv2.width / 2 - 88 + 162}", y: "${inv2.height / 2 - 83 + 36}" }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: table_state }
+          expr: 'contains(str(table_state.output), "state=COMPLETED")'
+      - server.run_command: { command: "execute if items entity alice player.cursor minecraft:crafting_table", save_as: table_cursor }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/stone_age", save_as: stone_state }
+      - assert:
+          expr: 'table_cursor.result == 1 && contains(str(stone_state.output), "state=ACTIVE")'
+          message: "Crafting a crafting table completes the quest and unlocks stone_age"
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 3 }
+
+  - name: objective_text_resolves_on_server
+    steps:
+      - server.hello: { save_as: hello }
+      - server.run_command: { command: "questlines_test text questlines_test:combat/first_blood kill", save_as: blood }
+      - server.run_command: { command: "questlines_test text questlines_test:getting_started/gather_wood logs", save_as: logs }
+      # Structure, independent of which translations the server has loaded.
+      - assert:
+          expr: 'contains(str(blood.output), "questlines.objective.target.three") && contains(str(blood.output), "entity.minecraft.zombie") && contains(str(blood.output), "entity.minecraft.skeleton") && contains(str(blood.output), "entity.minecraft.spider")'
+          message: "first_blood names its three targets through objective.target.three"
+      - assert:
+          expr: 'contains(str(logs.output), "tag.block.minecraft.logs") && contains(str(logs.output), "fallback") && contains(str(logs.output), "#minecraft:logs")'
+          message: "Tag targets use the tag.block.minecraft.logs key with a #minecraft:logs fallback"
+      # Text as the server resolves it.
+      - assert:
+          expr: 'contains(str(blood.output), "text=Defeat 1× Zombie, Skeleton or Spider")'
+          message: "first_blood reads 'Defeat 1× Zombie, Skeleton or Spider' on the server"
+      - assert:
+          expr: 'contains(str(logs.output), "text=Break 3× Logs")'
+          message: "gather_wood reads 'Break 3× Logs' on the server"
+
+  - name: reload_keeps_progress_and_event_objectives
+    steps:
+      - server.run_command: { command: "questlines_test book", save_as: book_before }
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.player.give: { name: "alice", item: "minecraft:netherite_axe", count: 1 }
+      - server.run_command: { command: "effect give alice minecraft:haste 120 100 true" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 32.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 32.0 }
+      # Partial progress before the reload.
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:oak_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:getting_started/gather_wood logs", save_as: before_reload }
+          expr: 'before_reload.result == 1'
+      # Same code path as /reload (MinecraftServer.reloadResources), but waits until the reload has finished.
+      - server.datapack.reload: { save_as: reload }
+      - assert:
+          expr: 'reload.ok'
+          message: "The reload succeeds"
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - server.run_command: { command: "questlines_test book", save_as: book }
+      - server.run_command: { command: "questlines_test count alice questlines_test:getting_started/gather_wood logs", save_as: after_reload }
+      - assert:
+          expr: 'problems.result == 0 && book.result == book_before.result && contains(str(book.output), "problems=0")'
+          message: "The book is intact after the reload"
+      - assert:
+          expr: 'after_reload.result == 1'
+          message: "Progress is kept across the reload"
+      # Arc clears action holders on reload; Questlines must have re-added its holder.
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:birch_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:getting_started/gather_wood logs", save_as: two }
+          expr: 'two.result == 2'
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:spruce_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood }
+          expr: 'contains(str(wood.output), "state=COMPLETED")'
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/gather_wood" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/crafting_table", save_as: table }
+      - assert:
+          expr: 'contains(str(table.output), "state=ACTIVE")'
+          message: "Completing a quest after the reload still unlocks its dependents"
+
+  - name: advanced_requirements
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      # Initially at_least_two, early_bird, stick_collector and combat_master are all locked.
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/at_least_two", save_as: at_least_0 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/early_bird", save_as: early_0 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/stick_collector", save_as: obj_0 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/combat_master", save_as: line_0 }
+      - assert:
+          expr: 'contains(str(at_least_0.output), "state=LOCKED") && contains(str(early_0.output), "state=LOCKED") && contains(str(obj_0.output), "state=LOCKED") && contains(str(line_0.output), "state=LOCKED")'
+          message: "All four advanced requirement quests start locked"
+      # Completing 1 of 3 branches keeps at_least_two locked; completing 2 unlocks it.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/branch_a done" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/at_least_two", save_as: at_least_1 }
+      - assert:
+          expr: 'contains(str(at_least_1.output), "state=LOCKED")'
+          message: "1 of 3 completed must keep at_least: 2 locked"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/branch_b done" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/at_least_two", save_as: at_least_2 }
+      - assert:
+          expr: 'contains(str(at_least_2.output), "state=ACTIVE")'
+          message: "2 of 3 completed unlocks at_least: 2"
+      # Partial progress (1/2 sticks) on branch_c unlocks early_bird (state=started), not stick_collector.
+      - server.player.give: { name: "alice", item: "minecraft:stick", count: 1 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/branch_c sticks" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/early_bird", save_as: early_1 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/stick_collector", save_as: obj_1 }
+      - assert:
+          expr: 'contains(str(early_1.output), "state=ACTIVE") && contains(str(obj_1.output), "state=LOCKED")'
+          message: "Starting branch_c unlocks early_bird without unlocking the objective requirement"
+      # Finishing the sticks objective (2/2) unlocks stick_collector even while branch_c is still active.
+      - server.player.give: { name: "alice", item: "minecraft:stick", count: 1 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/branch_c sticks" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/branch_c", save_as: branch_c_still }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/stick_collector", save_as: obj_2 }
+      - assert:
+          expr: 'contains(str(branch_c_still.output), "state=ACTIVE") && contains(str(obj_2.output), "state=ACTIVE")'
+          message: "Completing branch_c#sticks unlocks stick_collector before branch_c itself finishes"
+      # Completing all 4 quests in @combat unlocks combat_master.
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/first_blood" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/monster_hunter" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/sharp_blade" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/combat_master", save_as: line_3 }
+      - assert:
+          expr: 'contains(str(line_3.output), "state=LOCKED")'
+          message: "3 of 4 combat quests keeps @combat requirement locked"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat/champion" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/combat_master", save_as: line_4 }
+      - assert:
+          expr: 'contains(str(line_4.output), "state=ACTIVE")'
+          message: "Completing all quests in combat unlocks combat_master"
+
+  - name: exclusive_sequential_and_invisible_quests
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      # Exclusive group: completing path_miner excludes path_farmer and blocks submitting it.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/path_miner choose" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/path_miner", save_as: miner }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/path_farmer", save_as: farmer }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/path_farmer choose", save_as: farmer_submit }
+      - server.run_command: { command: "clear alice minecraft:iron_pickaxe 0", save_as: pickaxe }
+      - server.run_command: { command: "clear alice minecraft:iron_hoe 0", save_as: hoe }
+      - assert:
+          expr: 'contains(str(miner.output), "state=CLAIMED") && contains(str(farmer.output), "state=EXCLUDED") && farmer_submit.result == 0 && pickaxe.result == 1 && hoe.result == 0'
+          message: "Completing path_miner excludes path_farmer and prevents completing it"
+      # Sequential objectives: later objectives cannot be submitted out of order.
+      - server.player.give: { name: "alice", item: "minecraft:cobblestone", count: 2 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps second", save_as: early_second }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps third", save_as: early_third }
+      - assert:
+          expr: 'early_second.result == 0 && early_third.result == 0'
+          message: "Sequential objectives cannot progress before earlier required objectives finish"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps first", save_as: step1 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps third", save_as: still_early_third }
+      - assert:
+          expr: 'step1.result == 1 && still_early_third.result == 0'
+          message: "Step 3 stays locked until step 2 finishes"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps second", save_as: step2 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/sequential_steps third", save_as: step3 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/sequential_steps", save_as: seq_done }
+      - assert:
+          expr: 'step2.result == 2 && step3.result == 1 && contains(str(seq_done.output), "state=CLAIMED")'
+          message: "Completing sequential steps in order finishes the quest"
+      # visible: never stays invisible both before and after completion.
+      - server.run_command: { command: "questlines_test visible alice questlines_test:advanced/invisible_tracker", save_as: inv_before }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/invisible_tracker secret" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/invisible_tracker", save_as: inv_state }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:advanced/invisible_tracker", save_as: inv_after }
+      - assert:
+          expr: 'inv_before.result == 0 && contains(str(inv_state.output), "state=CLAIMED") && inv_after.result == 0'
+          message: "A visible=never quest completes normally while never becoming visible"
+
+  - name: new_event_presets
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+      - server.run_command: { command: "effect clear alice" }
+      - server.run_command: { command: "advancement revoke alice everything" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, -5.0], yaw: 0.0, pitch: 0.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 0.0 }
+      - server.wait_ticks: { ticks: 5 }
+      # 1. hurt_entity: hurt a zombie without killing it.
+      - server.run_command: { command: "summon minecraft:zombie 30 -60 30 {NoAI:1b}" }
+      - server.run_command: { command: "execute as @e[type=minecraft:zombie] run damage @s 2 minecraft:player_attack by alice" }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/event_presets hurt", save_as: hurt }
+      - assert:
+          expr: 'hurt.result == 1'
+          message: "hurt_entity must count hurting a zombie"
+      - server.run_command: { command: "kill @e[type=!minecraft:player]" }
+      # 2. add_effect: speed effect matches, haste does not.
+      - server.run_command: { command: "effect give alice minecraft:haste 5 0 true" }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/event_presets effect", save_as: wrong_effect }
+      - assert:
+          expr: 'wrong_effect.result == 0'
+          message: "Wrong status effect must not count"
+      - server.run_command: { command: "effect give alice minecraft:speed 5 0 true" }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/event_presets effect", save_as: speed_effect }
+      - assert:
+          expr: 'speed_effect.result == 1'
+          message: "add_effect must count gaining Speed"
+      - server.run_command: { command: "effect clear alice" }
+      # 3. earn_advancement: granting minecraft:story/root.
+      - server.run_command: { command: "advancement grant alice only minecraft:story/root" }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/event_presets advancement", save_as: adv }
+      - assert:
+          expr: 'adv.result == 1'
+          message: "earn_advancement must count earning minecraft:story/root"
+      # 4. throw_item: throwing a snowball.
+      - server.player.give: { name: "alice", item: "minecraft:snowball", count: 1 }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:advanced/event_presets throw", save_as: thrown }
+          expr: 'thrown.result == 1'
+      # 5. travel (walk): walk forward across the stone platform to complete the quest.
+      - client.alice.input.move: { forward: true, ticks: 35 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/event_presets", save_as: presets_done }
+          expr: 'contains(str(presets_done.output), "state=CLAIMED")'
+
+  - name: choice_random_table_and_loot_table_rewards
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      # 1. choice reward: claiming without picking a choice must keep the quest COMPLETED.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/reward_choice ready" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/reward_choice", save_as: missing_choice }
+      - assert:
+          expr: 'contains(str(missing_choice.output), "state=COMPLETED")'
+          message: "A choice reward cannot be claimed without picking an option"
+      # Picking option 1 (bow) grants only the bow and marks CLAIMED.
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/reward_choice 1", save_as: picked_bow }
+      - server.run_command: { command: "clear alice minecraft:bow 0", save_as: bow }
+      - server.run_command: { command: "clear alice minecraft:iron_sword 0", save_as: sword }
+      - server.run_command: { command: "clear alice minecraft:shield 0", save_as: shield }
+      - assert:
+          expr: 'contains(str(picked_bow.output), "state=CLAIMED") && bow.result == 1 && sword.result == 0 && shield.result == 0'
+          message: "Choice 1 must grant only the bow"
+      # 2. table + random + loot_table rewards.
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/reward_tables_demo open" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/reward_tables_demo", save_as: trove_claimed }
+      - server.run_command: { command: "clear alice minecraft:torch 0", save_as: torches }
+      - server.run_command: { command: "clear alice minecraft:compass 0", save_as: compass }
+      - server.run_command: { command: "clear alice minecraft:bread 0", save_as: bread }
+      - server.run_command: { command: "clear alice minecraft:golden_apple 0", save_as: gapple }
+      - server.player.query: { name: "alice", save_as: after_trove }
+      - assert:
+          expr: 'contains(str(trove_claimed.output), "state=CLAIMED") && torches.result >= 2 && compass.result == 1'
+          message: "table reward must grant all entries (torches and compass)"
+      - assert:
+          expr: 'bread.result >= 4 || gapple.result >= 1'
+          message: "random reward from starter_crate must roll either bread or a golden apple"
+      - assert:
+          expr: 'len(after_trove.inventory) >= 4'
+          message: "loot_table reward (spawn_bonus_chest) must add loot items to the inventory"
+
+  - name: progress_get_set_and_questline_commands
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      # Set objective progress directly and read it back via get.
+      - server.run_command: { command: "questlines progress alice set questlines_test:getting_started/gather_wood logs 2", save_as: set_two }
+      - server.run_command: { command: "questlines progress alice get questlines_test:getting_started/gather_wood logs", save_as: get_two }
+      - assert:
+          expr: 'set_two.success && set_two.result == 1 && get_two.success && get_two.result == 2'
+          message: "progress set/get must update and report objective count"
+      # Setting to target count completes the quest; lowering back un-completes it.
+      - server.run_command: { command: "questlines progress alice set questlines_test:getting_started/gather_wood logs 3" }
+      - server.run_command: { command: "questlines progress alice get questlines_test:getting_started/gather_wood", save_as: get_done }
+      - assert:
+          expr: 'get_done.success && get_done.result == 1'
+          message: "Setting objective to its target count must complete the quest"
+      - server.run_command: { command: "questlines progress alice reset questlines_test:getting_started/gather_wood logs" }
+      - server.run_command: { command: "questlines progress alice get questlines_test:getting_started/gather_wood", save_as: get_undone }
+      - server.run_command: { command: "questlines progress alice get questlines_test:getting_started/gather_wood logs", save_as: get_zero }
+      - assert:
+          expr: 'get_undone.result == 0 && get_zero.result == 0'
+          message: "Resetting a required objective un-completes the quest and zeroes the count"
+      # Complete and reset an entire questline, plus get questline count.
+      - server.run_command: { command: "questlines progress alice complete questlines_test:combat", save_as: complete_line }
+      - server.run_command: { command: "questlines progress alice get questlines_test:combat", save_as: get_line }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/combat_master", save_as: master_active }
+      - assert:
+          expr: 'complete_line.result == 4 && get_line.result == 4 && contains(str(master_active.output), "state=ACTIVE")'
+          message: "Completing the combat questline completes all 4 quests and unlocks combat_master"
+      - server.run_command: { command: "questlines progress alice reset questlines_test:combat" }
+      - server.run_command: { command: "questlines progress alice get questlines_test:combat", save_as: get_line_reset }
+      - assert:
+          expr: 'get_line_reset.result == 0'
+          message: "Resetting a questline clears all quests in it"
+
+  - name: api_and_lifecycle_events
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines_test events reset" }
+      # Completing welcome via QuestlinesApi fires progressed, completed, claimed (auto) and unlocked (gather_wood).
+      - server.run_command: { command: "questlines_test api_add alice questlines_test:getting_started/welcome read 1", save_as: api_res }
+      - server.run_command: { command: "questlines_test events", save_as: ev1 }
+      - assert:
+          expr: 'api_res.result == 1 && contains(str(api_res.output), "state=CLAIMED")'
+          message: "QuestlinesApi.addProgress must complete and auto-claim welcome"
+      - assert:
+          expr: 'ev1.result >= 1 && contains(str(ev1.output), "unlocked=1") && !contains(str(ev1.output), "progressed=0") && contains(str(ev1.output), "completed=1") && contains(str(ev1.output), "claimed=1")'
+          message: "Lifecycle events must record reloaded, unlocked, progressed, completed and claimed"
+      # Cancelling QUEST_CLAIMED prevents claiming; next claim succeeds.
+      - server.run_command: { command: "questlines_test api_add alice questlines_test:getting_started/gather_wood logs 3" }
+      - server.run_command: { command: "questlines_test events cancel_next_claim" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/gather_wood", save_as: cancelled_claim }
+      - assert:
+          expr: 'contains(str(cancelled_claim.output), "state=COMPLETED")'
+          message: "Cancelling QUEST_CLAIMED must keep the quest COMPLETED"
+      - server.run_command: { command: "questlines_test claim alice questlines_test:getting_started/gather_wood", save_as: allowed_claim }
+      - assert:
+          expr: 'contains(str(allowed_claim.output), "state=CLAIMED")'
+          message: "Subsequent claim succeeds when not cancelled"
+      # Resetting fires QUEST_RESET.
+      - server.run_command: { command: "questlines progress alice reset questlines_test:getting_started/welcome" }
+      - server.run_command: { command: "questlines_test events", save_as: ev2 }
+      - assert:
+          expr: 'contains(str(ev2.output), "reset=1")'
+          message: "Resetting a quest fires QUEST_RESET"
+
+  - name: manual_accept_preprogress_and_on_complete
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "xp set alice 0 levels" }
+      - server.run_command: { command: "xp set alice 0 points" }
+      - server.player.query: { name: "alice", save_as: xp_before }
+      # manual_contract starts AVAILABLE and cannot be submitted until accepted.
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/manual_contract", save_as: contract_avail }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/manual_contract sign", save_as: early_submit }
+      - assert:
+          expr: 'contains(str(contract_avail.output), "state=AVAILABLE") && early_submit.result == 0'
+          message: "Manual-accept quest starts AVAILABLE and ignores submit until accepted"
+      # early_collector (requires old_contract alias + progress_before_unlock) counts iron while still LOCKED.
+      - server.player.give: { name: "alice", item: "minecraft:iron_ingot", count: 4 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:advanced/early_collector iron", save_as: pre_iron }
+          expr: 'pre_iron.result == 4'
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/early_collector", save_as: still_locked }
+      - assert:
+          expr: 'contains(str(still_locked.output), "state=LOCKED")'
+          message: "progress_before_unlock counts objectives while LOCKED without completing early"
+      # Accepting and submitting manual_contract triggers on_complete (+15 xp before claim) and immediately completes early_collector.
+      - server.run_command: { command: "questlines_test accept alice questlines_test:advanced/manual_contract", save_as: accepted }
+      - assert:
+          expr: 'accepted.result == 1 && contains(str(accepted.output), "state=ACTIVE")'
+          message: "Accepting moves the quest from AVAILABLE to ACTIVE"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/manual_contract sign" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/manual_contract", save_as: contract_done }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/early_collector", save_as: early_done }
+      - server.player.query: { name: "alice", save_as: xp_after }
+      - server.run_command: { command: "clear alice minecraft:gold_ingot 0", save_as: gold_before_claim }
+      - assert:
+          expr: 'contains(str(contract_done.output), "state=COMPLETED") && xp_after.xp_total == xp_before.xp_total + 15 && gold_before_claim.result == 0'
+          message: "on_complete grants 15 XP immediately while manual reward waits for claim"
+      - assert:
+          expr: 'contains(str(early_done.output), "state=CLAIMED")'
+          message: "Once unlocked via alias, pre-progressed early_collector completes immediately"
+
+  - name: state_objectives_and_anti_exploit
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "advancement revoke alice everything" }
+      - server.run_command: { command: "xp set alice 5 levels" }
+      - server.run_command: { command: "xp set alice 0 points" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      # Wait for state tick to evaluate play_time, in_dimension, in_biome.
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives overworld", save_as: dim_ok }
+          expr: 'dim_ok.result == 1'
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives play_time", save_as: stat_ok }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives plains", save_as: biome_ok }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives platform", save_as: area_before }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives high_y", save_as: cond_before }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives adv", save_as: adv_before }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives welcome_done", save_as: q_before }
+      - assert:
+          expr: 'stat_ok.result == 1 && biome_ok.result == 1 && area_before.result == 0 && cond_before.result == 0 && adv_before.result == 0 && q_before.result == 0'
+          message: "play_time, in_dimension and in_biome pass at spawn while area, condition, advancement and quest wait"
+      # Submit XP (consumes 2 of 5 levels).
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/state_objectives xp_levels", save_as: xp_sub }
+      - server.player.query: { name: "alice", save_as: after_xp }
+      - assert:
+          expr: 'xp_sub.result == 2 && after_xp.xp_level == 3'
+          message: "submit_xp consumes 2 levels from the player"
+      # Custom objective ignores manual submit.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/state_objectives custom_step", save_as: custom_sub }
+      - assert:
+          expr: 'custom_sub.result == 0'
+          message: "custom objective cannot be manually submitted"
+      # Grant advancement, complete referenced quest, teleport onto elevated platform inside area + y_level condition.
+      - server.run_command: { command: "advancement grant alice only minecraft:story/mine_stone" }
+      - server.run_command: { command: "questlines progress alice complete questlines_test:getting_started/welcome" }
+      - server.world.set_block: { pos: [5, 9, 5], block: "minecraft:stone" }
+      - server.player.teleport: { name: "alice", pos: [5.5, 10.0, 5.5], yaw: 0.0, pitch: 0.0 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives platform", save_as: area_after }
+          expr: 'area_after.result == 1'
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives high_y", save_as: cond_after }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives adv", save_as: adv_after }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives welcome_done", save_as: q_after }
+      - assert:
+          expr: 'cond_after.result == 1 && adv_after.result == 1 && q_after.result == 1'
+          message: "Arc condition, have_advancement, in_area and quest objectives all evaluate to complete"
+      # Walking away from the area/Y-level must keep sticky location and condition objectives completed.
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - server.wait_ticks: { ticks: 25 }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives platform", save_as: area_sticky }
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/state_objectives high_y", save_as: cond_sticky }
+      - assert:
+          expr: 'area_sticky.result == 1 && cond_sticky.result == 1'
+          message: "Sticky location and condition objectives stay completed after leaving the area"
+      # Complete the custom objective via API -> finishes state_objectives and auto-claims compass.
+      - server.run_command: { command: "questlines_test api_add alice questlines_test:advanced/state_objectives custom_step 1" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/state_objectives", save_as: state_done }
+      - server.run_command: { command: "clear alice minecraft:compass 0", save_as: compass }
+      - assert:
+          expr: 'contains(str(state_done.output), "state=CLAIMED") && compass.result == 1'
+          message: "Completing the custom objective via API completes and claims state_objectives"
+      # Clean up platform and test anti_exploit: player-placed oak_log must not count, world-placed oak_log must count.
+      - server.world.set_block: { pos: [5, 9, 5], block: "minecraft:air" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.world.set_block: { pos: [0, 4, 2], block: "minecraft:air" }
+      - server.world.set_block: { pos: [0, 4, 3], block: "minecraft:air" }
+      - server.run_command: { command: "item replace entity alice hotbar.0 with minecraft:oak_log 1" }
+      - server.run_command: { command: "item replace entity alice hotbar.1 with minecraft:netherite_axe 1" }
+      - server.run_command: { command: "effect give alice minecraft:haste 120 100 true" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 39.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 39.0 }
+      - client.alice.input.key: { key: "key.keyboard.1", action: "tap" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: placed_log }
+          expr: "placed_log.block == 'minecraft:oak_log'"
+      - client.alice.input.key: { key: "key.keyboard.2", action: "tap" }
+      - client.alice.input.look: { yaw: 0.0, pitch: 32.0 }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.world.get_block: { pos: [0, 4, 2], save_as: broken_placed }
+          expr: "broken_placed.block == 'minecraft:air'"
+      - server.run_command: { command: "questlines_test count alice questlines_test:advanced/anti_exploit_mining mine_log", save_as: after_placed_break }
+      - assert:
+          expr: 'after_placed_break.result == 0'
+          message: "anti_exploit must ignore breaking a player-placed log"
+      # World-placed log at a fresh position [0, 4, 3] counts.
+      - server.world.set_block: { pos: [0, 4, 3], block: "minecraft:oak_log" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 1.5], yaw: 0.0, pitch: 32.0 }
+      - client.alice.input.look: { yaw: 0.0, pitch: 32.0 }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.attack: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/anti_exploit_mining", save_as: honest_done }
+          expr: 'contains(str(honest_done.output), "state=CLAIMED")'
+
+  - name: arc_native_rewards_and_inbox
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines_test events reset" }
+      - server.run_command: { command: "advancement revoke alice everything" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.clear_inventory: { name: "alice" }
+      # Drain any pre-existing inbox items.
+      - server.run_command: { command: "questlines_test claim_inbox alice" }
+      - server.player.clear_inventory: { name: "alice" }
+      # Fill all 36 main inventory slots with stone so the 4 golden apples overflow to the inbox.
+      - server.player.give: { name: "alice", item: "minecraft:stone", count: 2304 }
+      # Damage alice so arc:heal can be verified.
+      - server.run_command: { command: "damage alice 8 minecraft:generic" }
+      - server.player.query: { name: "alice", save_as: hurt }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/secret_unlocked", save_as: secret_before }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:advanced/secret_unlocked", save_as: secret_vis_before }
+      - assert:
+          expr: 'hurt.health < 16.0 && contains(str(secret_before.output), "state=LOCKED") && secret_vis_before.result == 0'
+          message: "Alice is hurt and secret_unlocked starts locked and hidden"
+      # Complete and claim special_rewards.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/special_rewards ready" }
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/special_rewards", save_as: claimed }
+      - server.player.query: { name: "alice", save_as: healed }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/secret_unlocked", save_as: secret_after }
+      - server.run_command: { command: "questlines_test visible alice questlines_test:advanced/secret_unlocked", save_as: secret_vis_after }
+      - server.run_command: { command: "questlines_test events", save_as: ev }
+      - server.run_command: { command: "questlines_test inbox alice", save_as: inbox_full }
+      - server.run_command: { command: "clear alice minecraft:golden_apple 0", save_as: apples_before }
+      - server.run_command: { command: "execute if entity @a[name=alice,advancements={minecraft:story/root=true}]", save_as: has_adv }
+      - assert:
+          expr: 'contains(str(claimed.output), "state=CLAIMED") && healed.health > hurt.health && has_adv.result == 1'
+          message: "arc:heal restores health and advancement reward grants minecraft:story/root"
+      - assert:
+          expr: 'contains(str(secret_after.output), "state=ACTIVE") && secret_vis_after.result == 1 && contains(str(ev.output), "custom_reward=1")'
+          message: "quest_unlock unlocks secret_unlocked and custom reward fires CUSTOM_REWARD"
+      - assert:
+          expr: 'inbox_full.result == 1 && apples_before.result == 0'
+          message: "Overflow item reward goes to the reward inbox when inventory is full"
+      # Clear inventory and claim the inbox -> receives the 4 golden apples.
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines_test claim_inbox alice", save_as: inbox_claim }
+      - server.run_command: { command: "questlines_test inbox alice", save_as: inbox_empty }
+      - server.run_command: { command: "clear alice minecraft:golden_apple 0", save_as: apples_after }
+      - assert:
+          expr: 'inbox_claim.result == 4 && inbox_empty.result == 0 && apples_after.result == 4'
+          message: "Claiming the reward inbox delivers the 4 waiting golden apples"
+
+  - name: arc_integration_conditions_and_admin_commands
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      # condition_gated starts LOCKED at y=4, then unlocks at y=12.
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/condition_gated", save_as: gated_before }
+      - assert:
+          expr: 'contains(str(gated_before.output), "state=LOCKED")'
+          message: "Arc condition requirement keeps condition_gated locked at y=4"
+      # The debug command explains each Arc condition through ArcLib's ConditionEvaluator.
+      - server.run_command: { command: "questlines debug objective alice questlines_test:advanced/condition_gated", save_as: gated_debug }
+      - assert:
+          expr: 'contains(str(gated_debug.output), "conditionsMet=false") && (contains(str(gated_debug.output), "failed") || contains(str(gated_debug.output), "arc.check.fail"))'
+          message: "/questlines debug objective explains the failing Arc condition"
+      - server.world.set_block: { pos: [0, 11, 0], block: "minecraft:stone" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 12.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/condition_gated", save_as: gated_after }
+          expr: 'contains(str(gated_after.output), "state=ACTIVE")'
+      - server.world.set_block: { pos: [0, 11, 0], block: "minecraft:air" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      # Completing welcome fires questlines:on_quest_complete and satisfies quest_completed, quest_active and questline_progress on arc_bridge.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:getting_started/welcome read" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/arc_bridge", save_as: bridge_done }
+          expr: 'contains(str(bridge_done.output), "state=COMPLETED")'
+      # Claiming arc_bridge runs questlines:complete_objective on getting_started/gather_wood#logs -> completes gather_wood!
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/arc_bridge" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/gather_wood", save_as: wood_via_arc }
+      - assert:
+          expr: 'contains(str(wood_via_arc.output), "state=COMPLETED")'
+          message: "questlines:complete_objective Arc reward completes gather_wood"
+      # Admin commands: validate, debug objective, rewards grant & reset.
+      - server.run_command: { command: "questlines validate", save_as: val }
+      - server.run_command: { command: "questlines debug objective alice questlines_test:getting_started/gather_wood", save_as: dbg }
+      - server.run_command: { command: "questlines rewards alice grant questlines_test:getting_started/gather_wood", save_as: grant_cmd }
+      - server.run_command: { command: "clear alice minecraft:apple 0", save_as: granted_apples }
+      - server.run_command: { command: "questlines rewards alice reset questlines_test:getting_started/welcome", save_as: reset_rew }
+      - server.run_command: { command: "questlines_test state alice questlines_test:getting_started/welcome", save_as: welcome_unclaimed }
+      - assert:
+          expr: 'val.success && val.result == 0 && dbg.success && dbg.result == 1 && contains(str(dbg.output), "logs")'
+          message: "/questlines validate and /questlines debug objective succeed"
+      - assert:
+          expr: 'grant_cmd.result == 1 && granted_apples.result == 2 && reset_rew.result == 1 && contains(str(welcome_unclaimed.output), "state=COMPLETED")'
+          message: "/questlines rewards grant gives rewards directly and rewards reset makes a claimed quest claimable again"
+
+  - name: book_screen_navigation_and_search
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines open questlines_test:getting_started/welcome" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: book_open }
+          expr: 'book_open.open == true'
+      # Exercise Fit (F), Next Available (N), Search (/), and Escape closing search -> deselect -> close book.
+      - client.alice.input.key: { key: "key.keyboard.f", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.n", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.slash", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.screen.inspect: { save_as: still_open }
+      - assert:
+          expr: 'still_open.open == true'
+          message: "Quest book stays open while using Fit, Next, Search and closing search"
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+
+  - name: quest_book_item_opens_screen
+    steps:
+      - client.alice.screen.close: {}
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "item replace entity alice hotbar.0 with questlines:quest_book 1" }
+      - client.alice.input.key: { key: "key.keyboard.1", action: "tap" }
+      - server.wait_ticks: { ticks: 3 }
+      - client.alice.input.use_item: { hold_ticks: 2 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: book_from_item }
+          expr: 'book_from_item.open == true'
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+
+  # The in-game editor: an op opens a server-side draft, creates a questline and a quest with the mouse, undoes and
+  # redoes, publishes (files and a backup are written, the book reloads) and restores the backup. Players keep seeing
+  # the live book until the draft is published.
+  - name: stages_gate_quests_and_are_granted_as_rewards
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines stage alice remove questlines_test:iron_age" }
+      - server.run_command: { command: "questlines stage alice remove questlines_test:steel_age" }
+      - server.run_command: { command: "questlines stage server remove questlines_test:iron_age" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/stage_gate", save_as: gate_before }
+      - assert:
+          expr: 'contains(str(gate_before.output), "state=ACTIVE")'
+          message: "stage_gate waits for the iron_age stage"
+      # A server stage counts for every player; the state objective re-checks on the stage change, not on a poll.
+      - server.run_command: { command: "questlines stage server add questlines_test:iron_age", save_as: server_add }
+      - server.run_command: { command: "questlines stage server add questlines_test:iron_age", save_as: server_again }
+      - assert:
+          expr: 'server_add.result == 1 && server_again.result == 0'
+          message: "Adding a server stage twice changes it once"
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/stage_gate", save_as: gate_after }
+          expr: 'contains(str(gate_after.output), "state=CLAIMED")'
+      - server.run_command: { command: "questlines stage alice list", save_as: alice_stages }
+      - assert:
+          expr: 'alice_stages.result == 1 && contains(str(alice_stages.output), "questlines_test:steel_age")'
+          message: "The auto-claimed stage reward grants steel_age to the player"
+      # Player stages: add, list and remove; invalid names are rejected.
+      - server.run_command: { command: "questlines stage server remove questlines_test:iron_age" }
+      - server.run_command: { command: "questlines stage alice add questlines_test:iron_age", save_as: player_add }
+      - server.run_command: { command: "questlines stage alice add Not Valid", save_as: invalid }
+      - server.run_command: { command: "questlines stage alice remove questlines_test:iron_age", save_as: player_remove }
+      - assert:
+          expr: 'player_add.result == 1 && player_remove.result == 1 && !invalid.success'
+          message: "Player stages are added and removed; invalid names fail"
+      - server.run_command: { command: "questlines stage alice remove questlines_test:steel_age" }
+
+  - name: repeating_and_timed_quests
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      # A timed quest starts its clock when it becomes active and fails when the time runs out.
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 10
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/timed_sprint", save_as: sprint }
+          expr: 'contains(str(sprint.output), "state=FAILED")'
+      # A repeating quest starts over after its cooldown, keeping its completion count, until max_completions.
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/repeat_chore done" }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/repeat_chore", save_as: first }
+      - assert:
+          expr: 'contains(str(first.output), "state=CLAIMED")'
+          message: "The first round is completed and auto-claimed"
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 10
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/repeat_chore", save_as: again }
+          expr: 'contains(str(again.output), "state=ACTIVE")'
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/repeat_chore done" }
+      - server.wait_ticks: { ticks: 120 }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/repeat_chore", save_as: last }
+      - assert:
+          expr: 'contains(str(last.output), "state=CLAIMED")'
+          message: "max_completions 2 stops the quest from starting a third round"
+
+  - name: dated_and_fail_on_quests
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      # available_from in the future keeps an event quest locked.
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/winter_festival", save_as: festival }
+      - assert:
+          expr: 'contains(str(festival.output), "state=LOCKED")'
+          message: "A quest before its available_from date is locked"
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/careful_climb", save_as: climb }
+      - assert:
+          expr: 'contains(str(climb.output), "state=ACTIVE")'
+          message: "careful_climb is active before the player dies"
+      # fail_on: death fails the active quest when the player dies.
+      - server.run_command: { command: "gamerule minecraft:immediate_respawn true" }
+      - server.run_command: { command: "gamerule minecraft:keep_inventory true" }
+      - server.run_command: { command: "kill alice" }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:advanced/careful_climb", save_as: climb_after }
+          expr: 'contains(str(climb_after.output), "state=FAILED")'
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "gamerule minecraft:immediate_respawn false" }
+      - server.run_command: { command: "gamerule minecraft:keep_inventory false" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+
+  - name: editor_draft_publish_undo_and_backup
+    steps:
+      - server.run_command: { command: "questlines_test book", save_as: book_before }
+      - client.alice.screen.close: {}
+      - client.alice.window.resize: { width: 960, height: 540, save_as: window }
+      - server.run_command: { command: "deop alice" }
+      - server.run_command: { command: "execute as alice run questlines edit", save_as: denied }
+      - assert:
+          expr: 'denied.result == 0'
+          message: "Players without questlines.editor cannot open the editor"
+      - server.run_command: { command: "op alice" }
+      - server.run_command: { command: "execute as alice run questlines edit", save_as: edit }
+      - assert:
+          expr: 'edit.result == 1'
+          message: "Ops can open the editor"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: editor }
+          expr: 'editor.open == true && contains(str(editor.class_name), "EditorScreen")'
+      # "+ Questline" (sidebar bottom - 18 to - 4, sidebar ends 4 px above the screen edge) creates an empty questline.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: 58, y: '${editor.height - 15}' }
+      - client.alice.wait_ticks: { ticks: 2 }
+      # Double-click the empty canvas to create a quest.
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: '${(116 + editor.width - 180) / 2}', y: '${(26 + editor.height - 4) / 2}' }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: '${(116 + editor.width - 180) / 2}', y: '${(26 + editor.height - 4) / 2}' }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: created }
+          expr: 'created.result == 1'
+      - server.run_command: { command: "questlines_test book", save_as: live_book }
+      - assert:
+          expr: 'live_book.result == book_before.result && contains(str(live_book.output), "problems=0")'
+          message: "The live book is unchanged until the draft is published"
+      # Ctrl+Z removes the quest from the server draft, Ctrl+Y brings it back. 26.4 uses SDL modifier bits: 64 is left Ctrl.
+      - client.alice.input.key: { key: "key.keyboard.z", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: undone }
+          expr: 'undone.result == 0'
+      - client.alice.input.key: { key: "key.keyboard.y", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          call:
+            server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: redone }
+          expr: 'redone.result == 1'
+      # Ctrl+S publishes: the editor closes, the book reloads with the new quest.
+      - client.alice.input.key: { key: "key.keyboard.s", action: "tap", modifiers: 64 }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          call:
+            server.run_command: { command: "questlines_test book", save_as: published }
+          expr: 'published.result == book_before.result + 1 && contains(str(published.output), "problems=0")'
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: after_publish }
+          expr: 'after_publish.open == true && contains(str(after_publish.class_name), "QuestBookScreen")'
+      - server.run_command: { command: "questlines_test draft alice questlines_test:questline/new_quest", save_as: no_draft }
+      - assert:
+          expr: 'no_draft.result == 0 && contains(str(no_draft.output), "draft=false")'
+          message: "Publishing closes the draft"
+      - server.run_command: { command: "questlines_test state alice questlines_test:questline/new_quest", save_as: new_state }
+      - assert:
+          expr: 'contains(str(new_state.output), "state=ACTIVE")'
+          message: "Players get the published quest"
+      - server.run_command: { command: "questlines backup list", save_as: backups }
+      - assert:
+          expr: 'backups.success && backups.result >= 1'
+          message: "Publishing makes a backup"
+      # Restoring the newest backup puts the files back as they were before the publish.
+      - server.run_command: { command: "questlines backup restore latest", save_as: restored }
+      - assert:
+          expr: 'restored.success && restored.result == 1'
+          message: "The newest backup can be restored"
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          call:
+            server.run_command: { command: "questlines_test book", save_as: after_restore }
+          expr: 'after_restore.result == book_before.result && contains(str(after_restore.output), "problems=0")'
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }
+
+  - name: hud_editor_opens_from_command
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "execute as alice run questlines hud", save_as: hud_cmd }
+      - assert:
+          expr: 'hud_cmd.success && hud_cmd.result == 1'
+          message: "/questlines hud sends the HUD editor packet"
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: hud_screen }
+          expr: 'hud_screen.open == true && contains(str(hud_screen.class_name), "HudEditorScreen")'
+      # Exercise nudge + re-anchor keys and close cleanly.
+      - client.alice.input.key: { key: "key.keyboard.right", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.input.key: { key: "key.keyboard.left", action: "tap" }
+      - client.alice.wait_ticks: { ticks: 2 }
+      - client.alice.screen.close: {}
+      - client.alice.wait_ticks: { ticks: 2 }

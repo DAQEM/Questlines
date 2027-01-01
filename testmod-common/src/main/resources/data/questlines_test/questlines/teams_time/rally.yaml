@@ -1,0 +1,8 @@
+title: Rally
+description: Completes while you hold the `questlines_test:banner_raised` stage, personally or through your team.
+icon: minecraft:goat_horn
+position: [2, 2]
+objectives:
+  - id: banner
+    type: stage
+    stage: questlines_test:banner_raised

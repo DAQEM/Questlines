@@ -1,0 +1,10 @@
+{
+  "title": "Sprint",
+  "description": "A timed quest: it fails if the checkmark is not ticked within 3 seconds of becoming active.",
+  "icon": "minecraft:sugar",
+  "position": [14, 5],
+  "time_limit": "3s",
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

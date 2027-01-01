@@ -1,0 +1,8 @@
+{
+  "title": "Branch A",
+  "position": [0, 0],
+  "icon": "minecraft:red_wool",
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

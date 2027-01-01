@@ -1,0 +1,16 @@
+{
+  "title": "Getting Started",
+  "description": [
+    "Your first steps in the world.",
+    "Punch some trees, build a crafting table and enter the stone age."
+  ],
+  "icon": "minecraft:oak_sapling",
+  "order": 0,
+  "category": "basics",
+  "focus": "welcome",
+  "defaults": {
+    "shape": "circle",
+    "visibility": "always",
+    "claim": "manual"
+  }
+}

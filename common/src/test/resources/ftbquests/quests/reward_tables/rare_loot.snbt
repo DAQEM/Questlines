@@ -1,0 +1,16 @@
+{
+	id: "4CF0000000000003"
+	loot_crate: {
+		color: 38143
+		drops: { boss: 190, monster: 0, passive: 0 }
+		glow: true
+		item_name: ""
+		string_id: "rare"
+	}
+	loot_size: 1
+	order_index: 2
+	rewards: [
+		{ count: 1, id: "6B00000000000004", item: { count: 1, id: "minecraft:diamond_block" }, type: "item" }
+		{ count: 1, id: "6B00000000000005", item: { count: 1, id: "ftbquests:lootcrate", components: { "ftbquests:loot_crate": "common" } }, type: "item" }
+	]
+}

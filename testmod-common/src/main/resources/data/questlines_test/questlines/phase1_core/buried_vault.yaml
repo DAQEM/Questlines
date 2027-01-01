@@ -1,0 +1,14 @@
+title: Buried Vault
+description: Found once the treasure is dug up.
+position: [2, 2]
+requires:
+  - treasure_map
+# Hidden until it unlocks, but players see a ??? node in its place so they know there is more.
+visibility: unlocked
+placeholder: true
+objectives:
+  - id: open
+    type: checkmark
+rewards:
+  - type: xp
+    amount: 5

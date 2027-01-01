@@ -1,0 +1,18 @@
+title: Stockpile
+subtitle: A team quest for merge policies
+description: |-
+  Shared with your team. When you join a team, your own progress here is merged with the team's under the
+  server's join policy (by default the furthest progress per objective wins); when you leave, the leave
+  policy decides what you keep. The party page in the book previews both.
+icon: minecraft:chest
+position: [2, 4]
+scope: team
+objectives:
+  - id: logs
+    type: custom
+    count: 5
+    title: Logs stocked
+  - id: stone
+    type: custom
+    count: 5
+    title: Stone stocked

@@ -1,0 +1,119 @@
+{
+  "name": "High Contrast",
+  "sprites": "questlines:theme/high_contrast",
+  "colors": {
+    "text_dark": "#FFFFFF",
+    "text_muted": "#D8D8D8",
+    "text_light": "#FFFFFF",
+    "text_white": "#FFFFFF",
+    "text_disabled": "#9A9A9A",
+    "text_success": "#7CFF9C",
+    "objective_done": "#7CFF9C",
+    "header_text": "#FFFFFF",
+    "header_title": "#FFE000",
+    "entry_text": "#FFFFFF",
+    "entry_text_selected": "#000000",
+    "button_text": "#FFFFFF",
+    "button_gold_text": "#000000",
+    "category_text": "#FFE000",
+    "gold": "#FFE000",
+    "gold_dark": "#FFE000",
+    "outline": "#FFFFFF",
+    "focus": "#00E5FF",
+    "paper_edge": "#FFFFFF",
+    "paper_line": "#FFFFFF",
+    "bar_background": "#505050",
+    "bar_fill": "#00AAFF",
+    "bar_done": "#00FF78",
+    "edge_locked": "#A0A0A0",
+    "edge_active": "#FFFFFF",
+    "edge_done": "#00FF78",
+    "edge_highlight": "#FFE000",
+    "search_border": "#FFFFFF",
+    "search_background": "#000000",
+    "search_text": "#FFFFFF",
+    "search_hint": "#C0C0C0",
+    "sidebar_muted": "#D8D8D8",
+    "sidebar_separator": "#FFFFFF",
+    "sidebar_hover": "#40FFFFFF",
+    "sidebar_bar_background": "#505050",
+    "scroll_track": "#505050",
+    "scroll_thumb": "#FFFFFF",
+    "slot": "#000000",
+    "slot_highlight": "#504800",
+    "highlight_background": "#303000",
+    "card": "#000000",
+    "row_hover": "#40FFFFFF",
+    "choice_hover": "#40FFFFFF",
+    "minimap_background": "#F0000000",
+    "minimap_viewport": "#50FFFFFF",
+    "canvas_fade": "#C8000000",
+    "new_dot": "#00E5FF",
+    "hud_background": "#000000",
+    "hud_accent": "#FFE000",
+    "hud_text": "#FFFFFF",
+    "hud_text_dim": "#D0D0D0",
+    "hud_text_done": "#7CFF9C",
+    "hud_text_claim": "#FFE000",
+    "toast_completed_header": "#FFE000",
+    "toast_completed_title": "#FFFFFF",
+    "toast_unlocked_header": "#FFE000",
+    "toast_unlocked_title": "#FFFFFF",
+    "status_pill_text": "#000000",
+    "tag_text": "#000000",
+    "offline": "#D8D8D8",
+    "online": "#7CFF9C",
+    "admin_text": "#FF7070",
+    "states": {
+      "locked": {
+        "ring": "#B4B4B4",
+        "fill": "#000000"
+      },
+      "available": {
+        "ring": "#FFE000",
+        "fill": "#000000"
+      },
+      "active": {
+        "ring": "#00AAFF",
+        "fill": "#000000"
+      },
+      "completed": {
+        "ring": "#FF9A00",
+        "fill": "#000000"
+      },
+      "claimed": {
+        "ring": "#00FF78",
+        "fill": "#000000"
+      },
+      "excluded": {
+        "ring": "#8C8C8C",
+        "fill": "#000000"
+      },
+      "failed": {
+        "ring": "#FF4040",
+        "fill": "#000000"
+      }
+    },
+    "editor": {
+      "background": "#000000",
+      "panel": "#141414",
+      "bar": "#000000",
+      "dialog": "#F8000000",
+      "text_dim": "#D0D0D0",
+      "selection": "#00E5FF",
+      "error": "#FF7070",
+      "error_mark": "#FF4040",
+      "warning": "#FFE000",
+      "warning_mark": "#FFE000",
+      "success": "#7CFF9C"
+    }
+  },
+  "metrics": {
+    "edge_width": 3,
+    "edge_highlight_width": 4,
+    "dashed_locked_edges": true,
+    "grid": false,
+    "text_shadow": false,
+    "focus_width": 2
+  }
+}

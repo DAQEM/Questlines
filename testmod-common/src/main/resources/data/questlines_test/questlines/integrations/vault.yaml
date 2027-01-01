@@ -1,0 +1,15 @@
+title: The Vault
+description: Locked behind the sealed door, unless the key's reward unlocks it.
+position: [2, 0]
+requires: [questlines_test:integrations/sealed]
+claim: manual
+objectives:
+  - id: loot
+    type: checkmark
+    title: Take the loot
+rewards:
+  - type: item
+    item: minecraft:emerald
+    count: 3
+  - type: xp
+    amount: 5

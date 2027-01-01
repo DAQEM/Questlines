@@ -1,0 +1,13 @@
+title: Leap Day Feast
+description: |-
+  Only available on the 29th of February, for the whole day. The rest of the time it is locked and the book
+  shows when it opens next.
+icon: minecraft:cake
+position: [0, 0]
+# A cron-style window: minute hour day month weekday, plus how long each window lasts.
+available:
+  schedule: "0 0 29 2 *"
+  for: 1d
+objectives:
+  - id: done
+    type: checkmark

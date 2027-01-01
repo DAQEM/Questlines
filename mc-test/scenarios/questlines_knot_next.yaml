@@ -1,0 +1,128 @@
+name: questlines_knot_next
+description: >
+  Questlines on Knot 23.6: book translations go through Knot's ServerTranslations (sent on join and after reloads,
+  dropped on disconnect), and the "Quest rewards" recipe viewer category lists only rewards that give items, is read
+  again after /questlines reload and /reload, and opens the book at the quest when an entry is clicked. JEI and REI are
+  not part of the test run: the category is checked in Knot's snapshot, which only changes when Questlines refreshes
+  it, and the click runs the category's handler as the viewers do. Knot's own scenarios click real JEI and REI layouts.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-4, 3, -4], to: [4, 3, 4], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-4, 4, -4], to: [4, 7, 4] }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.run_command: { command: "questlines progress alice reset all" }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: viewer_lists_item_rewards_after_join
+    steps:
+      # The vault gives 3 emeralds and 5 experience; only the emeralds are an output.
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: viewer }
+          expr: 'contains(viewer.content, ";viewer=registered:") && contains(viewer.content, ":true;viewerXp=false;")'
+
+  - name: viewer_refreshes_after_questlines_reload
+    steps:
+      - fs.write:
+          path: "config/questlines/book/questlines_test/integrations/knot_next_probe.yaml"
+          content: |
+            title: Shell Collector
+            position: [4, 1]
+            objectives:
+              - id: done
+                type: checkmark
+            rewards:
+              - type: item
+                item: minecraft:nautilus_shell
+                count: 2
+      - server.run_command: { command: "questlines reload", save_as: reload }
+      - assert: { expr: "reload.result == 1", message: "/questlines reload starts a reload" }
+      - wait_until:
+          timeout_ticks: 300
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: added }
+          expr: 'contains(added.content, ";viewerProbe=true;")'
+      # A plain /reload (DATA_SYNC) takes the entry away again.
+      - fs.write: { path: "config/questlines/book/questlines_test/integrations/knot_next_probe.yaml", content: "disabled: true\n" }
+      - server.run_command: { command: "reload" }
+      - wait_until:
+          timeout_ticks: 300
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: removed }
+          expr: 'contains(removed.content, ";viewerProbe=false;") && contains(removed.content, ":true;viewerXp=false;")'
+
+  - name: clicking_an_entry_opens_its_quest
+    steps:
+      - client.alice.screen.close: {}
+      - fs.write: { path: "questlines_test/client_request.txt", scope: client.alice, content: "viewer_click=questlines_test:integrations/vault/reward_0\n" }
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: opened }
+          expr: 'contains(opened.content, ";open=true;") && contains(opened.content, ";selected=questlines_test:integrations/vault;")'
+      - client.alice.screen.close: {}
+
+  - name: book_translations_arrive_through_knot
+    steps:
+      - fs.write:
+          path: "config/questlines/book/questlines_test/lang/en_us.yaml"
+          content: |
+            questlines_test.knot_next.greeting: Sent by Knot
+      - server.run_command: { command: "questlines reload" }
+      - wait_until:
+          timeout_ticks: 300
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.knot_next.greeting", save_as: greeting }
+          expr: 'greeting.value == "Sent by Knot"'
+      # Leaving drops the server's texts; joining again sends them with the other join data.
+      - client.alice.disconnect: {}
+      # The client forgets the server's translations when it leaves.
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.knot_next.greeting", save_as: offline }
+          expr: 'offline.value == "questlines_test.knot_next.greeting"'
+      - client.alice.connect: {}
+      - wait_until:
+          timeout_ticks: 300
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.knot_next.greeting", save_as: rejoined }
+          expr: 'rejoined.value == "Sent by Knot"'
+      - fs.write: { path: "config/questlines/book/questlines_test/lang/en_us.yaml", content: "{}\n" }
+      - server.run_command: { command: "reload" }
+      - wait_until:
+          timeout_ticks: 300
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.knot_next.greeting", save_as: gone }
+          expr: 'gone.value == "questlines_test.knot_next.greeting"'
+      - server.run_command: { command: "questlines export lang", save_as: exported }
+      - assert:
+          expr: 'exported.success && exported.result > 40'
+          message: "/questlines export lang still exports the book texts"

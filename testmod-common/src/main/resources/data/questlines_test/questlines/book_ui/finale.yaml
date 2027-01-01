@@ -1,0 +1,10 @@
+title: Tour Complete
+description: Finishing every quest of a questline shows the "questline complete" card.
+position: [26, 12]
+shape: hexagon
+size: 1.25
+icon: minecraft:nether_star
+requires: [far_east, far_south]
+objectives:
+  - id: done
+    type: checkmark

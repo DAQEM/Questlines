@@ -1,0 +1,12 @@
+{
+  "title": "At Least Two",
+  "description": "Complete any two of the three branches.",
+  "position": [3, 1],
+  "shape": "hexagon",
+  "icon": "minecraft:gold_ingot",
+  "requires": ["branch_a", "branch_b", "branch_c"],
+  "requirement_mode": { "at_least": 2 },
+  "objectives": [
+    { "id": "done", "type": "checkmark" }
+  ]
+}

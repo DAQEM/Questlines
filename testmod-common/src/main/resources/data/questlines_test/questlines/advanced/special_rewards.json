@@ -1,0 +1,46 @@
+{
+  "title": "Special Rewards",
+  "subtitle": "Arc, advancement, toast, unlock & inbox",
+  "position": [10, 5],
+  "icon": "minecraft:golden_apple",
+  "claim": "manual",
+  "objectives": [
+    {
+      "type": "checkmark",
+      "id": "ready",
+      "title": "Ready to claim"
+    }
+  ],
+  "rewards": [
+    {
+      "type": "arc:heal",
+      "amount": 10
+    },
+    {
+      "type": "advancement",
+      "advancement": "minecraft:story/root"
+    },
+    {
+      "type": "toast",
+      "header": "Special Delivery",
+      "message": "Your special rewards arrived!"
+    },
+    {
+      "type": "quest_unlock",
+      "quest": "secret_unlocked"
+    },
+    {
+      "type": "custom",
+      "id": "questlines_test:bonus",
+      "title": "Custom API Bonus (Tier 2)",
+      "data": {
+        "tier": 2
+      }
+    },
+    {
+      "type": "item",
+      "item": "minecraft:golden_apple",
+      "count": 4
+    }
+  ]
+}

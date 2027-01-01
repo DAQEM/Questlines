@@ -1,0 +1,458 @@
+name: questlines_ftb_import
+description: >
+  /questlines import ftbquests on a dedicated server: a small FTB Quests pack (SNBT chapters, a chapter group,
+  reward tables, translations) is converted to YAML in config/questlines/book/ftbquests/ and loads without problems;
+  a dry run only writes the report; re-importing keeps the generated ids; FTB team progress is imported for alice.
+  The pack is the unit test fixture of common/src/test/resources/ftbquests.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  # The FTB Quests pack at its default location, config/ftbquests/quests.
+  - fs.write:
+      path: "config/ftbquests/quests/data.snbt"
+      content: |
+        {
+        	default_autoclaim_rewards: "disabled"
+        	default_consume_items: false
+        	default_quest_shape: "circle"
+        	default_reward_team: false
+        	disable_gui: false
+        	drop_loot_crates: true
+        	emergency_items: [ ]
+        	fallback_locale: "en_us"
+        	grid_scale: 0.5d
+        	icon: { count: 1, id: "minecraft:book" }
+        	id: "0000000000000001"
+        	lock_message: ""
+        	loot_crate_no_drop: { boss: 0, monster: 600, passive: 4000 }
+        	progression_mode: "linear"
+        	version: 13
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/chapter_groups.snbt"
+      content: |
+        {
+        	chapter_groups: [{ id: "5B2E8D4F1A3C6E70" }]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/chapters/getting_started.snbt"
+      content: |
+        {
+        	autofocus_id: "1D0C3A5B7E9F2041"
+        	default_hide_dependency_lines: false
+        	default_quest_shape: ""
+        	filename: "getting_started"
+        	group: ""
+        	icon: { count: 1, id: "minecraft:oak_sapling" }
+        	id: "0F1E2D3C4B5A6978"
+        	order_index: 0
+        	quest_links: [ ]
+        	quests: [
+        		{
+        			id: "1D0C3A5B7E9F2041"
+        			rewards: [
+        				{ id: "6A00000000000001", type: "xp", xp: 50 }
+        				{ count: 2, id: "6A00000000000002", item: { count: 1, id: "minecraft:bread" }, type: "item" }
+        			]
+        			shape: "square"
+        			size: 1.5d
+        			tasks: [{
+        				count: 4L
+        				id: "2A00000000000001"
+        				item: { count: 1, id: "minecraft:oak_log" }
+        				type: "item"
+        			}]
+        			x: 0.0d
+        			y: 0.0d
+        		}
+        		{
+        			dependencies: ["1D0C3A5B7E9F2041"]
+        			id: "1D0C3A5B7E9F2042"
+        			rewards: [
+        				{ command: "/say {p} cleared the zombies at {x} {y} {z}", id: "6A00000000000003", type: "command" }
+        				{ count: 2, id: "6A0000000000000F", item: { count: 1, id: "ftbquests:lootcrate", components: { "ftbquests:loot_crate": "rare" } }, type: "item" }
+        			]
+        			tasks: [{ entity: "minecraft:zombie", id: "2A00000000000002", type: "kill", value: 3L }]
+        			x: 2.0d
+        			y: 0.0d
+        		}
+        		{
+        			dependencies: ["1D0C3A5B7E9F2041", "1D0C3A5B7E9F2042"]
+        			dependency_requirement: "one_completed"
+        			hide_until_deps_visible: true
+        			id: "1D0C3A5B7E9F2043"
+        			rewards: [{ id: "6A00000000000004", table_id: 5543931141293080577L, type: "random" }]
+        			tasks: [{ id: "2A00000000000003", type: "checkmark" }]
+        			x: 4.0d
+        			y: 0.5d
+        		}
+        		{
+        			can_repeat: true
+        			id: "1D0C3A5B7E9F2044"
+        			optional: true
+        			repeat_cooldown: 600
+        			rewards: [{ id: "6A00000000000010", table_id: "4CF0000000000003", type: "loot" }]
+        			shape: "gear"
+        			tasks: [
+        				{ amount: 1000L, fluid: "minecraft:water", id: "2A00000000000004", type: "fluid" }
+        				{ id: "2A00000000000005", item: "minecraft:cobblestone", consume_items: true, count: 16L, type: "item" }
+        				{ fluid: { amount: 250L, id: "minecraft:lava" }, id: "2A00000000000013", type: "fluid" }
+        			]
+        			x: 0.0d
+        			y: 2.0d
+        		}
+        		{
+        			dependencies: ["1D0C3A5B7E9F2043"]
+        			id: "1D0C3A5B7E9F2045"
+        			invisible: true
+        			min_required_dependencies: 1
+        			rewards: [
+        				{ id: "6A00000000000005", type: "xp_levels", xp_levels: 2 }
+        				{ advancement: "minecraft:story/mine_stone", id: "6A00000000000006", type: "advancement" }
+        				{ description: "&aWell done!", id: "6A00000000000007", type: "toast" }
+        				{ id: "6A00000000000008", stage: "Iron_Age", type: "gamestage" }
+        				{ id: "6A00000000000009", type: "custom" }
+        				{ amount: 10, id: "6A0000000000000A", type: "currency" }
+        				{ id: "6A0000000000000B", table_id: "4CF0000000000002", type: "loot" }
+        				{
+        					id: "6A0000000000000C"
+        					table_data: {
+        						id: "0000000000000000"
+        						loot_size: 1
+        						rewards: [
+        							{ count: 1, id: "6A0000000000000D", item: { count: 1, id: "minecraft:emerald" }, type: "item" }
+        							{ id: "6A0000000000000E", type: "xp", xp: 25 }
+        						]
+        					}
+        					type: "choice"
+        				}
+        			]
+        			tasks: [
+        				{ advancement: "minecraft:story/mine_stone", criterion: "", id: "2A00000000000006", type: "advancement" }
+        				{ id: "2A00000000000007", points: false, type: "xp", value: 5L }
+        				{ dimension: "minecraft:the_nether", id: "2A00000000000008", type: "dimension" }
+        				{ biome: "#minecraft:is_forest", id: "2A00000000000009", type: "biome" }
+        				{ id: "2A0000000000000A", structure: "minecraft:mineshaft", type: "structure" }
+        				{ dimension: "minecraft:overworld", id: "2A0000000000000B", position: [I; 10, 60, -5], size: [I; 3, 4, 3], type: "location" }
+        				{ id: "2A0000000000000C", stat: "minecraft:jump", type: "stat", value: 10 }
+        				{ id: "2A0000000000000D", stage: "Iron_Age", type: "gamestage" }
+        				{ id: "2A0000000000000E", max_progress: 5L, type: "custom" }
+        				{ id: "2A0000000000000F", observation_type: "block", timer: 20L, to_observe: "minecraft:diamond_ore", type: "observation" }
+        				{ entityTypeTag: "minecraft:skeletons", id: "2A00000000000010", type: "kill", value: 2L }
+        			]
+        			x: 6.0d
+        			y: 0.0d
+        		}
+        	]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/chapters/the_nether.snbt"
+      content: |
+        {
+        	default_quest_shape: "diamond"
+        	filename: "the_nether"
+        	group: "5B2E8D4F1A3C6E70"
+        	icon: { count: 1, id: "minecraft:netherrack" }
+        	id: "0F1E2D3C4B5A6979"
+        	images: [{ height: 2.0d, image: "minecraft:textures/block/netherrack.png", width: 2.0d, x: 3.0d, y: 3.0d }]
+        	order_index: 1
+        	quest_links: [{ id: "7B00000000000001", linked_quest: "1D0C3A5B7E9F2041", x: -2.0d, y: 0.0d }]
+        	quests: [
+        		{
+        			dependencies: ["1D0C3A5B7E9F2045", "0F1E2D3C4B5A6978"]
+        			id: "1D0C3A5B7E9F2046"
+        			icon: { count: 1, id: "minecraft:flint_and_steel" }
+        			tasks: [{ id: "2A00000000000011", item: { count: 1, id: "minecraft:obsidian" }, count: 10L, type: "item" }]
+        			x: 0.0d
+        			y: 0.0d
+        		}
+        		{
+        			id: "1D0C3A5B7E9F2047"
+        			tasks: [{ id: "2A00000000000012", item: { count: 1, id: "minecraft:blaze_rod" }, type: "item" }]
+        			x: 2.0d
+        			y: 0.0d
+        		}
+        	]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/reward_tables/common_loot.snbt"
+      content: |
+        {
+        	id: "4CF0000000000001"
+        	loot_crate: {
+        		color: 9607578
+        		drops: { boss: 0, monster: 10, passive: 350 }
+        		glow: false
+        		item_name: ""
+        		string_id: "common"
+        	}
+        	loot_size: 1
+        	order_index: 0
+        	rewards: [
+        		{ count: 1, id: "6B00000000000001", item: { count: 1, id: "minecraft:diamond" }, type: "item" }
+        		{ count: 3, id: "6B00000000000002", item: { count: 1, id: "minecraft:iron_ingot" }, type: "item", weight: 4.0f }
+        		{ id: "6B00000000000003", type: "xp", weight: 0.0f, xp: 10 }
+        	]
+        	empty_weight: 0.0f
+        }
+  # Sorts before rare_loot and holds its crates: the book loads tables in reference order.
+  - fs.write:
+      path: "config/ftbquests/quests/reward_tables/a_bundle.snbt"
+      content: |
+        {
+        	id: "4CF0000000000009"
+        	loot_crate: { color: 16777215, glow: false, item_name: "Bundle of Crates", string_id: "bundle" }
+        	rewards: [
+        		{ id: "6B00000000000009", item: { count: 3, id: "ftbquests:lootcrate", components: { "ftbquests:loot_crate": "rare" } }, type: "item" }
+        	]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/reward_tables/dungeon_loot.snbt"
+      content: |
+        {
+        	id: "4CF0000000000002"
+        	loot_size: 2
+        	loot_table_id: "minecraft:chests/simple_dungeon"
+        	order_index: 1
+        	rewards: [ ]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/reward_tables/rare_loot.snbt"
+      content: |
+        {
+        	id: "4CF0000000000003"
+        	loot_crate: {
+        		color: 38143
+        		drops: { boss: 190, monster: 0, passive: 0 }
+        		glow: true
+        		item_name: ""
+        		string_id: "rare"
+        	}
+        	loot_size: 1
+        	order_index: 2
+        	rewards: [
+        		{ count: 1, id: "6B00000000000004", item: { count: 1, id: "minecraft:diamond_block" }, type: "item" }
+        		{ count: 1, id: "6B00000000000005", item: { count: 1, id: "ftbquests:lootcrate", components: { "ftbquests:loot_crate": "common" } }, type: "item" }
+        	]
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/lang/en_us.snbt"
+      content: |
+        {
+        	chapter.0F1E2D3C4B5A6978.title: "Getting Started"
+        	chapter.0F1E2D3C4B5A6978.chapter_subtitle: ["Your first steps"]
+        	chapter.0F1E2D3C4B5A6979.title: "The Nether"
+        	chapter_group.5B2E8D4F1A3C6E70.title: "Dimensions"
+        	file.0000000000000001.title: "Fixture Pack"
+        	quest.1D0C3A5B7E9F2041.title: "Punch a Tree"
+        	quest.1D0C3A5B7E9F2041.quest_subtitle: "Every journey starts with wood"
+        	quest.1D0C3A5B7E9F2041.quest_desc: [
+        		"Find a tree and &lpunch&r it."
+        		""
+        		"&aGreen&r text and a *star*."
+        		"{@pagebreak}"
+        		"{image:minecraft:textures/block/oak_log.png width:50 height:50 align:center}"
+        		"Second page."
+        	]
+        	quest.1D0C3A5B7E9F2042.title: "Zombie Trouble"
+        	quest.1D0C3A5B7E9F2043.title: "Lucky Draw"
+        	quest.1D0C3A5B7E9F2044.title: "Water Works"
+        	quest.1D0C3A5B7E9F2045.title: "Jack of All Trades"
+        	quest.1D0C3A5B7E9F2046.title: "Build a Portal"
+        	quest.1D0C3A5B7E9F2046.quest_desc: ["{ftbquests.fixture.portal_hint}"]
+        	reward_table.4CF0000000000001.title: "Common Loot"
+        	reward_table.4CF0000000000002.title: "Dungeon Loot"
+        	reward_table.4CF0000000000003.title: "Rare Loot"
+        	task.2A00000000000003.title: "Read the rules"
+        	reward.6A00000000000002.title: "Snack"
+        }
+  - fs.write:
+      path: "config/ftbquests/quests/lang/de_de/chapters.snbt"
+      content: |
+        {
+        	chapter.0F1E2D3C4B5A6978.title: "Erste Schritte"
+        	quest.1D0C3A5B7E9F2041.title: "Schlag einen Baum"
+        }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: dry_run_only_writes_the_report
+    steps:
+      - server.run_command: { command: "questlines import ftbquests --dry-run", save_as: dry }
+      - assert:
+          expr: 'dry.success && dry.result == 7 && contains(str(dry.output), "Dry run")'
+          message: "The dry run converts all 7 quests"
+      - fs.assert_exists: { path: "config/questlines/import/ftbquests-ftbquests-dry-run-report.md" }
+      - fs.read: { path: "config/questlines/import/ftbquests-ftbquests-dry-run-report.md", save_as: report }
+      - assert:
+          expr: 'contains(str(report), "2A0000000000000F") && contains(str(report), "Not imported")'
+          message: "The report lists the unmapped observation task with its FTB id"
+      - assert:
+          expr: 'contains(str(report), "## Not imported (5)") && contains(str(report), "## Approximated (5)")'
+          message: "The game accepts every mapped objective, reward, icon and text: only the known gaps are reported"
+      - fs.assert_exists: { path: "config/questlines/book/ftbquests/book.yaml", exists: false }
+      - fs.assert_exists: { path: "config/questlines/import/ftbquests-ftbquests-ids.json", exists: false }
+
+  - name: import_loads_without_problems
+    steps:
+      - server.run_command: { command: "questlines import ftbquests", save_as: imported }
+      - assert:
+          expr: 'imported.success && imported.result == 7'
+          message: "The import publishes all 7 quests"
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice ftbquests:getting_started/punch_a_tree", save_as: tree }
+          expr: 'tree.success && contains(str(tree.output), "state=")'
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The imported book loads without problems"
+      - fs.assert_exists: { path: "config/questlines/book/ftbquests/book.yaml" }
+      - fs.assert_exists: { path: "config/questlines/book/ftbquests/getting_started/_questline.yaml" }
+      - fs.assert_exists: { path: "config/questlines/book/ftbquests/reward_tables/common_loot.yaml" }
+      - fs.assert_exists: { path: "config/questlines/book/ftbquests/lang/de_de.yaml" }
+      - fs.assert_exists: { path: "config/questlines/import/ftbquests-ftbquests-ids.json" }
+      - fs.assert_exists: { path: "config/questlines/import/ftbquests-ftbquests-report.md" }
+      - fs.read: { path: "config/questlines/book/ftbquests/getting_started/punch_a_tree.yaml", save_as: tree_yaml }
+      - assert:
+          expr: 'contains(str(tree_yaml), "title: Punch a Tree") && contains(str(tree_yaml), "type: have_item")'
+          message: "Quests are written as YAML"
+      - fs.read: { path: "config/questlines/book/ftbquests/getting_started/zombie_trouble.yaml", save_as: zombie_yaml }
+      - fs.read: { path: "config/questlines/book/ftbquests/reward_tables/common_loot.yaml", save_as: common_yaml }
+      - fs.read: { path: "config/questlines/book/ftbquests/getting_started/water_works.yaml", save_as: water_yaml }
+      - assert:
+          expr: 'contains(str(zombie_yaml), "type: crate") && contains(str(common_yaml), "crate_drops") && contains(str(water_yaml), "type: submit_fluid")'
+          message: "Loot crates become crate rewards and crate_drops, fluid tasks become submit_fluid"
+      - fs.read: { path: "config/questlines/book/ftbquests/reward_tables/rare_loot.yaml", save_as: rare_yaml }
+      - fs.read: { path: "config/questlines/book/ftbquests/reward_tables/a_bundle.yaml", save_as: bundle_yaml }
+      - assert:
+          expr: 'contains(str(rare_yaml), "type: crate") && contains(str(rare_yaml), "table: common_loot") && contains(str(rare_yaml), "glow: true") && contains(str(rare_yaml), "#0094FF")'
+          message: "A crate inside another table is imported, with the crate color and glow"
+      - assert:
+          expr: 'contains(str(bundle_yaml), "table: rare_loot") && contains(str(bundle_yaml), "name: Bundle of Crates")'
+          message: "A table holds crates of a table written after it, and its crate keeps its name"
+      - server.run_command: { command: "questlines_test state alice ftbquests:the_nether/blaze_rod", save_as: rod }
+      - server.run_command: { command: "questlines_test state alice ftbquests:getting_started/lucky_draw", save_as: lucky }
+      - assert:
+          expr: 'rod.success && contains(str(lucky.output), "state=LOCKED")'
+          message: "Quests of both chapters load and requirements apply"
+      # Importing again replaces the earlier import and keeps its ids.
+      - server.run_command: { command: "questlines import ftbquests", save_as: again }
+      - assert:
+          expr: 'again.success && again.result == 7'
+          message: "Re-importing succeeds"
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice ftbquests:getting_started/punch_a_tree", save_as: tree_again }
+          expr: 'tree_again.success'
+      - server.run_command: { command: "questlines problems", save_as: problems_again }
+      - assert:
+          expr: 'problems_again.result == 0'
+          message: "The re-imported book still loads without problems"
+
+  - name: progress_import_for_alice
+    steps:
+      - server.player.query: { name: "alice", save_as: alice }
+      - assert:
+          expr: 'alice.uuid == "40f5db53-a47a-33ee-b1f6-db0e20deded4"'
+          message: "The progress fixture is written for alice's offline UUID"
+      - server.run_command: { command: "questlines import ftbquests", save_as: imported }
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice ftbquests:getting_started/punch_a_tree", save_as: tree_loaded }
+          expr: 'tree_loaded.success'
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - fs.write:
+          path: "ftb_progress/40f5db53a47a33eeb1f6db0e20deded4.snbt"
+          content: |
+            {
+            	claimed_rewards: {
+            		"40f5db53a47a33eeb1f6db0e20deded4:6A00000000000001": 1735000000000L
+            		"40f5db53a47a33eeb1f6db0e20deded4:6A00000000000002": 1735000000000L
+            	}
+            	completed: {
+            		"0F1E2D3C4B5A6978": 1735000000000L
+            		"1D0C3A5B7E9F2041": 1735000000000L
+            		"1D0C3A5B7E9F2042": 1735000100000L
+            		"2A00000000000001": 1735000000000L
+            		"2A00000000000002": 1735000100000L
+            		"FFFFFFFFFFFFFFF0": 1735000100000L
+            	}
+            	completion_count: { }
+            	lock: false
+            	name: "Alice"
+            	player_data: {
+            		"40f5db53a47a33eeb1f6db0e20deded4": { can_edit: false }
+            	}
+            	repeatable: { }
+            	rewards_blocked: false
+            	started: {
+            		"1D0C3A5B7E9F2041": 1734900000000L
+            	}
+            	task_progress: {
+            		"2A00000000000001": 4L
+            		"2A00000000000002": 3L
+            		"2A00000000000011": 6L
+            		"2A00000000000005": 40L
+            		"2A00000000000013": 100L
+            	}
+            	uuid: "40f5db53a47a33eeb1f6db0e20deded4"
+            	version: 2
+            }
+      - server.run_command: { command: "questlines import ftbquests progress ftb_progress", save_as: progress }
+      - assert:
+          expr: 'progress.success && progress.result == 1'
+          message: "Progress of one player is imported"
+      - server.run_command: { command: "questlines_test state alice ftbquests:getting_started/punch_a_tree", save_as: tree }
+      - server.run_command: { command: "questlines_test state alice ftbquests:getting_started/zombie_trouble", save_as: zombie }
+      - server.run_command: { command: "questlines_test count alice ftbquests:getting_started/water_works cobblestone", save_as: cobble }
+      - server.run_command: { command: "questlines_test state alice ftbquests:getting_started/lucky_draw", save_as: lucky }
+      - assert:
+          expr: 'contains(str(tree.output), "state=CLAIMED")'
+          message: "A completed quest whose rewards were all claimed is claimed"
+      - assert:
+          expr: 'contains(str(zombie.output), "state=COMPLETED")'
+          message: "A completed quest with unclaimed rewards can still be claimed"
+      - server.run_command: { command: "questlines_test count alice ftbquests:getting_started/water_works lava", save_as: lava }
+      - assert:
+          expr: 'cobble.result == 15 && lava.result == 100'
+          message: "Unfinished task progress, including fluid millibuckets, is kept below the goal"
+      # The unclaimed rewards of an imported quest can be claimed: two Rare Loot crates.
+      - server.player.clear_inventory: { name: "alice" }
+      - server.run_command: { command: "questlines_test claim alice ftbquests:getting_started/zombie_trouble", save_as: zombie_claim }
+      - server.wait_ticks: { ticks: 5 }
+      - server.player.query: { name: "alice", save_as: alice_after }
+      - assert:
+          expr: 'contains(str(zombie_claim.output), "state=CLAIMED") && contains(str(alice_after.inventory), "reward_crate")'
+          message: "The imported crate reward gives Reward Crates"
+      - assert:
+          expr: '!contains(str(lucky.output), "state=LOCKED")'
+          message: "Imported completions unlock dependent quests"
+      - fs.assert_exists: { path: "config/questlines/import/ftbquests-ftbquests-progress-report.md" }
+      # Progress survives a save: the import marks world data dirty.
+      - server.run_command: { command: "save-all flush" }
+      - server.run_command: { command: "questlines_test state alice ftbquests:getting_started/punch_a_tree", save_as: tree_saved }
+      - assert:
+          expr: 'contains(str(tree_saved.output), "state=CLAIMED")'
+          message: "Imported progress stays after a save"

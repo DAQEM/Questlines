@@ -1,0 +1,17 @@
+title: Many Kinds of Things
+subtitle: Tag and multi-target objectives cycle their icons
+description: Hover an objective icon and hold Shift to stop the cycle. With JEI or REI installed, click it for recipes.
+position: [3, 0]
+objectives:
+  - id: logs
+    type: have_item
+    item: "#minecraft:logs"
+    count: 64
+  - id: stones
+    type: break_block
+    blocks: [minecraft:stone, minecraft:granite, minecraft:diorite, minecraft:andesite]
+    count: 32
+  - id: monsters
+    type: kill
+    entities: [minecraft:zombie, minecraft:skeleton, minecraft:spider]
+    count: 10

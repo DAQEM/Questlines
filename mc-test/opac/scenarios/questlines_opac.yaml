@@ -1,0 +1,108 @@
+name: questlines_opac
+description: >
+  The Open Parties and Claims team provider against the real mod (Fabric only: OPAC has no NeoForge build for
+  Minecraft 26.4). Members of an OPAC party share team quest progress, each claims the rewards once, leaving the party
+  returns to personal progress, and the admin view resolves an offline member's OPAC party. Run with
+  ORG_GRADLE_PROJECT_questlines_test_opac=true mc-test run . --suite mc-test/opac --loaders fabric. The test mod
+  writes what the open book shows to questlines_test/book_state.json in the client directory.
+
+topology:
+  server: true
+  clients:
+    - alice
+    - bob
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.connect: {}
+  - client.bob.connect: {}
+  - client.alice.window.resize: { width: 960, height: 540 }
+  - server.run_command: { command: "op alice" }
+  - server.world.fill: { from: [-6, 3, -6], to: [6, 3, 6], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-6, 4, -6], to: [6, 7, 6] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.set_gamemode: { name: "bob", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5] }
+  - server.player.teleport: { name: "bob", pos: [2.5, 4.0, 0.5] }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: opac_provider_is_registered
+    steps:
+      - server.hello: { save_as: hello }
+      - assert:
+          expr: 'contains(str(hello.mods), "openpartiesandclaims")'
+          message: "Open Parties and Claims is installed"
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The sample book loads without problems next to OPAC"
+
+  - name: opac_party_shares_team_quest_progress
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.run_command: { command: "questlines progress bob reset all" }
+      # Teams come from OPAC: the built-in parties and scoreboard teams are empty, so "auto" reaches the opac provider.
+      - server.run_command: { command: "execute as alice run oparties create", save_as: created }
+      - server.run_command: { command: "execute as alice run oparties member invite bob", save_as: invited }
+      - server.run_command: { command: "execute as bob run oparties join", save_as: joined }
+      - assert:
+          expr: 'created.success && invited.success && joined.success && joined.result == 1'
+          message: "Bob joins alice's OPAC party"
+      # The team check polls providers without events; let it link both players to the party first.
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:advanced/team_supplies done" }
+      - wait_until:
+          timeout_ticks: 80
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_state }
+          expr: 'contains(str(bob_state.output), "state=COMPLETED") || contains(str(bob_state.output), "state=CLAIMED")'
+      - server.run_command: { command: "questlines_test claim alice questlines_test:advanced/team_supplies", save_as: alice_claim }
+      - server.run_command: { command: "questlines_test claim bob questlines_test:advanced/team_supplies", save_as: bob_claim }
+      - assert:
+          expr: 'contains(str(alice_claim.output), "state=CLAIMED") && contains(str(bob_claim.output), "state=CLAIMED")'
+          message: "Each OPAC party member gets the team quest's rewards"
+
+  - name: opac_admin_view_resolves_an_offline_member
+    steps:
+      - client.alice.screen.close: {}
+      - server.player.query: { name: "bob", save_as: bob_q }
+      - server.run_command: { command: "kick bob" }
+      - client.bob.disconnect: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "execute if entity bob", save_as: bob_here }
+          expr: 'bob_here.result == 0'
+      - server.run_command: { command: "questlines admin bob questlines_test:advanced/team_supplies", as_player: "alice", save_as: opened }
+      - assert:
+          expr: 'opened.success && opened.result == 1'
+          message: "/questlines admin opens the offline member's book"
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            fs.read: { path: "questlines_test/book_state.json", scope: client.alice, save_as: viewed }
+          expr: 'contains(viewed.content, ";admin=bob;") && contains(viewed.content, ";adminOnline=false;") && contains(viewed.content, ";adminTeamStatus=LINKED;") && contains(viewed.content, ";adminTeam=opac:")'
+      - assert:
+          expr: 'contains(viewed.content, ";selected=questlines_test:advanced/team_supplies;") && !contains(viewed.content, ";selectedState=ACTIVE;") && !contains(viewed.content, ";selectedState=LOCKED;")'
+          message: "OPAC answers for offline members, so the view shows the party's progress"
+      - client.alice.screenshot: { name: "opac_offline_member" }
+      - client.alice.screen.close: {}
+      - client.bob.connect: {}
+      - server.wait_ticks: { ticks: 20 }
+
+  - name: leaving_the_opac_party_returns_to_personal_progress
+    steps:
+      - server.run_command: { command: "execute as bob run oparties leave", save_as: left }
+      - server.wait_ticks: { ticks: 40 }
+      - server.run_command: { command: "questlines_test state bob questlines_test:advanced/team_supplies", save_as: bob_alone }
+      - server.run_command: { command: "questlines_test state alice questlines_test:advanced/team_supplies", save_as: alice_kept }
+      - assert:
+          expr: 'left.success && contains(str(alice_kept.output), "state=CLAIMED") && contains(str(bob_alone.output), "state=ACTIVE")'
+          message: "Leaving the OPAC party unlinks bob; the party keeps its progress"

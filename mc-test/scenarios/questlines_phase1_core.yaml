@@ -1,0 +1,290 @@
+name: questlines_phase1_core
+description: >
+  Phase 1 core features with the questlines_test:phase1_core sample questline on a dedicated server: item objectives
+  that match data components, only_from_crafting, reveal_after_objectives with ??? objectives and rewards, ???
+  placeholder quests, per-player dirty tracking of world progress, problems with file/line/field and the problems
+  panel checks, book translations sent to the client, and /questlines export lang.
+
+topology:
+  server: true
+  clients:
+    - alice
+
+setup:
+  - server.audit_mixins: {}
+  - client.alice.audit_mixins: {}
+  - client.alice.connect: {}
+  - server.run_command: { command: "op alice" }
+  - server.world.set_time: { time: 6000 }
+  - server.world.set_weather: { weather: "clear" }
+  - server.world.fill: { from: [-8, 3, -8], to: [8, 3, 8], block: "minecraft:stone" }
+  - server.world.clear_area: { from: [-8, 4, -8], to: [8, 8, 8] }
+  - server.player.set_gamemode: { name: "alice", mode: "survival" }
+  - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+  - server.wait_ticks: { ticks: 10 }
+
+cases:
+  - name: sample_questline_loads
+    steps:
+      - server.run_command: { command: "questlines problems", save_as: problems }
+      - assert:
+          expr: 'problems.success && problems.result == 0'
+          message: "The book with the phase1_core questline loads without problems"
+      - server.run_command: { command: "questlines_test state alice questlines_test:phase1_core/legendary_kit", save_as: kit }
+      - server.run_command: { command: "questlines_test state alice questlines_test:phase1_core/crafted_planks", save_as: planks }
+      - assert:
+          expr: 'contains(str(kit.output), "state=") && contains(str(planks.output), "state=")'
+          message: "The phase1_core sample quests are loaded"
+
+  - name: item_components_must_match
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.wait_ticks: { ticks: 5 }
+      # A plain sword, and an Excalibur with too little Sharpness, do not count.
+      - server.run_command: { command: "give alice minecraft:iron_sword" }
+      - server.run_command: { command: 'give alice minecraft:iron_sword[custom_name="Excalibur",enchantments={"minecraft:sharpness":1}]' }
+      - server.run_command: { command: 'give alice minecraft:potion[potion_contents={potion:"minecraft:swiftness"}]' }
+      - server.wait_ticks: { ticks: 10 }
+      - server.run_command: { command: "questlines_test count alice questlines_test:phase1_core/legendary_kit blade", save_as: blade_wrong }
+      - server.run_command: { command: "questlines_test count alice questlines_test:phase1_core/legendary_kit potion", save_as: potion_wrong }
+      - assert:
+          expr: 'blade_wrong.result == 0 && potion_wrong.result == 0'
+          message: "A plain sword, Sharpness I and a Swiftness potion do not match the component requirements"
+      # Extra enchantments do not matter: components and predicates are partial matches.
+      - server.run_command: { command: 'give alice minecraft:iron_sword[custom_name="Excalibur",enchantments={"minecraft:sharpness":2,"minecraft:unbreaking":1}]' }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:phase1_core/legendary_kit blade", save_as: blade }
+          expr: 'blade.result == 1'
+      - server.run_command: { command: 'give alice minecraft:potion[potion_contents={potion:"minecraft:strength"}]' }
+      - wait_until:
+          timeout_ticks: 60
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test state alice questlines_test:phase1_core/legendary_kit", save_as: kit }
+          expr: 'contains(str(kit.output), "state=CLAIMED") || contains(str(kit.output), "state=COMPLETED")'
+      - server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/legendary_kit", save_as: kit_view }
+      - assert:
+          expr: 'contains(str(kit_view.output), "Excalibur")'
+          message: "The objective names the required custom name"
+
+  - name: only_crafted_items_count
+    steps:
+      - client.alice.screen.close: {}
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.player.clear_inventory: { name: "alice" }
+      - server.player.set_gamemode: { name: "alice", mode: "survival" }
+      - server.player.teleport: { name: "alice", pos: [0.5, 4.0, 0.5], yaw: 0.0, pitch: 0.0 }
+      # Planks that are given (or picked up) do not count.
+      - server.run_command: { command: "give alice minecraft:oak_planks 8" }
+      - server.wait_ticks: { ticks: 20 }
+      - server.run_command: { command: "questlines_test count alice questlines_test:phase1_core/crafted_planks planks", save_as: given }
+      - assert:
+          expr: 'given.result == 0'
+          message: "Given planks do not count for only_from_crafting"
+      - server.player.clear_inventory: { name: "alice" }
+      # A real craft: a log in the inventory crafting grid, then the client clicks the result slot.
+      - client.alice.input.look: { yaw: 0.0, pitch: 0.0 }
+      - client.alice.wait_ticks: { ticks: 3 }
+      - client.alice.input.key: { key: "key.keyboard.e", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: inv }
+          expr: 'inv.open == true'
+      - server.run_command: { command: "item replace entity alice player.crafting.0 with minecraft:oak_log" }
+      - server.wait_ticks: { ticks: 5 }
+      - client.alice.input.mouse_button: { button: "left", action: "click", x: "${inv.width / 2 - 88 + 162}", y: "${inv.height / 2 - 83 + 36}" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test count alice questlines_test:phase1_core/crafted_planks planks", save_as: crafted }
+          expr: 'crafted.result == 4'
+      - client.alice.input.key: { key: "key.keyboard.escape", action: "tap" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: client.alice
+          call:
+            client.alice.screen.inspect: { save_as: closed }
+          expr: 'closed.open == false'
+
+  - name: reveal_after_objectives_hides_later_objectives
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/treasure_map", save_as: before }
+      - assert:
+          expr: 'contains(str(before.output), "view=shown") && contains(str(before.output), "objectives=Study the old map|???|???") && contains(str(before.output), "rewards=???")'
+          message: "Before the first objective only that objective is sent; the others and the rewards are ???"
+      - assert:
+          expr: '!contains(str(before.output), "Dig below") && !contains(str(before.output), "Diamond")'
+          message: "Hidden objective titles and rewards never reach the client"
+      - server.run_command: { command: "questlines_test submit alice questlines_test:phase1_core/treasure_map map" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/treasure_map", save_as: after }
+          expr: 'contains(str(after.output), "Dig below the dead tree") && contains(str(after.output), "Open the buried chest")'
+      - assert:
+          expr: '!contains(str(after.output), "rewards=???")'
+          message: "After one objective the rest of the quest is revealed"
+
+  - name: placeholder_quest_shows_question_marks
+    steps:
+      - server.run_command: { command: "questlines progress alice reset all" }
+      - server.wait_ticks: { ticks: 5 }
+      - server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/buried_vault", save_as: locked }
+      - assert:
+          expr: 'locked.result == 1 && contains(str(locked.output), "view=placeholder") && contains(str(locked.output), "title=???")'
+          message: "A locked placeholder quest is sent as a ??? node"
+      - assert:
+          expr: '!contains(str(locked.output), "buried_vault") && !contains(str(locked.output), "Buried Vault")'
+          message: "The placeholder hides the quest id and title"
+      - server.run_command: { command: "questlines progress alice complete questlines_test:phase1_core/treasure_map" }
+      - wait_until:
+          timeout_ticks: 40
+          interval_ticks: 2
+          actor: server
+          call:
+            server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/buried_vault", save_as: unlocked }
+          expr: 'contains(str(unlocked.output), "view=shown") && contains(str(unlocked.output), "title=Buried Vault")'
+
+  - name: world_progress_saved_only_when_changed
+    steps:
+      - server.run_command: { command: "questlines progress alice reset questlines_test:phase1_core/treasure_map" }
+      - server.run_command: { command: "save-all" }
+      - server.run_command: { command: "questlines_test submit alice questlines_test:phase1_core/treasure_map map" }
+      - server.run_command: { command: "save-all" }
+      - server.run_command: { command: "questlines_test storage last_save alice", save_as: changed }
+      - assert:
+          expr: 'changed.result == 1'
+          message: "A save after a progress change marks alice's world progress dirty"
+      - server.run_command: { command: "save-all" }
+      - server.run_command: { command: "questlines_test storage last_save alice", save_as: unchanged }
+      - assert:
+          expr: 'unchanged.result == 0'
+          message: "A save without changes leaves the world progress file alone"
+
+  - name: problems_name_file_line_and_field
+    steps:
+      # Warnings only: errors would fail the run because book problems are logged.
+      - fs.write:
+          path: "config/questlines/book/questlines_test/phase1_core_probe/probe.yaml"
+          content: |
+            title: Probe
+            # only one objective, so nothing is hidden
+            reveal_after_objectives: 3
+            objectives:
+              - id: only
+                type: have_item
+                item: "#minecraft:no_such_tag"
+      - fs.write:
+          path: "config/questlines/book/questlines_test/phase1_core_probe/left.json"
+          content: "{\"exclusive_group\": \"side\", \"objectives\": [{\"type\": \"checkmark\"}], \"rewards\": [{\"type\": \"xp\", \"amount\": 1}]}"
+      - fs.write:
+          path: "config/questlines/book/questlines_test/phase1_core_probe/right.json"
+          content: "{\"exclusive_group\": \"side\", \"objectives\": [{\"type\": \"checkmark\"}], \"rewards\": [{\"type\": \"xp\", \"amount\": 1}]}"
+      - fs.write:
+          path: "config/questlines/book/questlines_test/phase1_core_probe/both.json"
+          content: "{\n  \"requires\": [\"left\", \"right\"],\n  \"objectives\": [{\"type\": \"checkmark\"}],\n  \"rewards\": [{\"type\": \"xp\", \"amount\": 1}]\n}"
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines problems", save_as: problems }
+          expr: 'problems.result == 1'
+      - assert:
+          expr: 'contains(str(problems.output), "config/questlines/book/questlines_test/phase1_core_probe/probe.yaml:3, reveal_after_objectives")'
+          message: "/questlines problems names the file, line and field of a YAML problem"
+      - server.run_command: { command: "questlines validate", save_as: validate }
+      - assert:
+          expr: 'validate.result == 0 && contains(str(validate.output), "Quest has no rewards")'
+          message: "/questlines validate adds the problems panel checks as warnings"
+      - assert:
+          expr: 'contains(str(validate.output), "probe.yaml:7, objectives[0].item") && contains(str(validate.output), "#minecraft:no_such_tag")'
+          message: "Unknown tags are reported at their line and field"
+      - assert:
+          expr: 'contains(str(validate.output), "both.json:2, requires") && contains(str(validate.output), "can never unlock")'
+          message: "A quest that needs two quests of one exclusive group is reported as unreachable"
+      # Clean up: an override with disabled hides the probe files again.
+      - fs.write: { path: "config/questlines/book/questlines_test/phase1_core_probe/probe.yaml", content: "disabled: true\n" }
+      - fs.write: { path: "config/questlines/book/questlines_test/phase1_core_probe/left.json", content: "{\"disabled\": true}" }
+      - fs.write: { path: "config/questlines/book/questlines_test/phase1_core_probe/right.json", content: "{\"disabled\": true}" }
+      - fs.write: { path: "config/questlines/book/questlines_test/phase1_core_probe/both.json", content: "{\"disabled\": true}" }
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 100
+          interval_ticks: 5
+          actor: server
+          call:
+            server.run_command: { command: "questlines problems", save_as: clean }
+          expr: 'clean.result == 0'
+
+  - name: book_translations_reach_the_client
+    steps:
+      - fs.write:
+          path: "config/questlines/book/questlines_test/lang/en_us.yaml"
+          content: |
+            quest.questlines_test.phase1_core.crafted_planks:
+              title: Master Carpenter
+            questlines_test.phase1.greeting: Hello from the quest book
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.phase1.greeting", save_as: greeting }
+          expr: 'greeting.value == "Hello from the quest book"'
+      - client.alice.i18n.get: { key: "quest.questlines_test.phase1_core.crafted_planks.title", save_as: title }
+      - assert:
+          expr: 'title.value == "Master Carpenter"'
+          message: "A server-only book lang file reaches the client language"
+      # The inline title becomes translatable with the derived key; the server, without the client's language, shows
+      # the inline fallback.
+      - server.run_command: { command: "questlines_test view alice questlines_test:phase1_core/crafted_planks", save_as: view }
+      - assert:
+          expr: 'contains(str(view.output), "title=Carpenter")'
+          message: "The inline title stays as the fallback"
+      - server.run_command: { command: "questlines validate", save_as: validate }
+      - assert:
+          expr: 'validate.result == 0'
+          message: "The book still validates without errors"
+      # Removing the lang file removes the translations from the client again.
+      - fs.write: { path: "config/questlines/book/questlines_test/lang/en_us.yaml", content: "{}\n" }
+      - server.datapack.reload: {}
+      - wait_until:
+          timeout_ticks: 200
+          interval_ticks: 5
+          actor: client.alice
+          call:
+            client.alice.i18n.get: { key: "questlines_test.phase1.greeting", save_as: gone }
+          expr: 'gone.value == "questlines_test.phase1.greeting"'
+
+  - name: export_lang_writes_book_texts
+    steps:
+      - server.run_command: { command: "questlines export lang", save_as: exported }
+      - assert:
+          expr: 'exported.success && exported.result > 40'
+          message: "/questlines export lang exports the texts of the sample book"
+      - fs.read: { path: "config/questlines/export/lang/en_us.json", save_as: lang }
+      - assert:
+          expr: 'contains(lang.content, "\"quest.questlines_test.phase1_core.treasure_map.objective.map.title\": \"Study the old map\"")'
+          message: "Objective titles are exported under their derived key"
+      - assert:
+          expr: 'contains(lang.content, "\"quest.questlines_test.phase1_core.crafted_planks.title\": \"Carpenter\"") && contains(lang.content, "\"questline.questlines_test.phase1_core.title\": \"Core Features\"")'
+          message: "Quest and questline titles are exported"

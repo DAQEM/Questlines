@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "questlines:block/submission_station"
+    }
+  }
+}

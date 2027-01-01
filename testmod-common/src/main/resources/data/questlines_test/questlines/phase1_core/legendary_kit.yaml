@@ -1,0 +1,27 @@
+title: Legendary Kit
+description: |
+  Item objectives can require data components.
+  **components** is a partial match: only the listed components are checked, and objects only need the listed keys.
+  **predicates** takes vanilla item predicates, such as an enchantment level range.
+position: [0, 0]
+objectives:
+  # An iron sword named Excalibur with Sharpness II or better; other enchantments do not matter.
+  - id: blade
+    type: have_item
+    item: minecraft:iron_sword
+    components:
+      minecraft:custom_name: Excalibur
+    predicates:
+      minecraft:enchantments:
+        - enchantments: minecraft:sharpness
+          levels: { min: 2 }
+  # A potion of Strength: other potions do not count.
+  - id: potion
+    type: have_item
+    item: minecraft:potion
+    components:
+      minecraft:potion_contents:
+        potion: minecraft:strength
+rewards:
+  - type: xp
+    amount: 20

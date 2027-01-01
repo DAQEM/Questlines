@@ -1,0 +1,14 @@
+{
+  "title": "Workbench",
+  "description": "Turn your logs into planks and craft a crafting table.\nCrafting a few sticks is a nice bonus.",
+  "position": [4, 0],
+  "shape": "square",
+  "requires": "gather_wood",
+  "objectives": [
+    { "id": "table", "type": "craft", "item": "minecraft:crafting_table" },
+    { "id": "sticks", "type": "craft", "item": "minecraft:stick", "count": 4, "optional": true }
+  ],
+  "rewards": [
+    { "type": "xp", "amount": 2, "levels": true }
+  ]
+}
