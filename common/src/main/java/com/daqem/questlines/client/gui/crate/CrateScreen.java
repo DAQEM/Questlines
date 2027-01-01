@@ -12,6 +12,7 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import net.minecraft.world.item.ItemStack;
 
@@ -100,13 +101,18 @@ public class CrateScreen extends BookPanelScreen {
                 announced = true;
                 narrate(got);
             }
-            graphics.centeredText(font, GuiUtil.ellipsize(font, got, WIDTH - border * 2 - 12), left + WIDTH / 2, y, Theme.color(ThemeColor.TEXT_DARK));
+            centered(graphics, GuiUtil.ellipsize(font, got, WIDTH - border * 2 - 12), left + WIDTH / 2, y, Theme.color(ThemeColor.TEXT_DARK));
             Component done = Component.translatable("questlines.crate.done");
             int buttonWidth = font.width(done) + 16;
             ui.button(graphics, left + (WIDTH - buttonWidth) / 2, y + 14, buttonWidth, 14, done, BookUi.Style.GOLD, true, this::onClose);
         } else {
-            graphics.centeredText(font, Component.translatable("questlines.crate.rolling"), left + WIDTH / 2, y, Theme.color(ThemeColor.TEXT_MUTED));
+            centered(graphics, Component.translatable("questlines.crate.rolling").getVisualOrderText(), left + WIDTH / 2, y, Theme.color(ThemeColor.TEXT_MUTED));
         }
+    }
+
+    /** Text centered on {@code cx}, without the drop shadow that {@code centeredText} adds: the panel is paper. */
+    private void centered(GuiGraphicsExtractor graphics, FormattedCharSequence text, int cx, int y, int color) {
+        graphics.text(font, text, cx - font.width(text) / 2, y, color, false);
     }
 
     private void renderReel(GuiGraphicsExtractor graphics, float offset, boolean done) {
